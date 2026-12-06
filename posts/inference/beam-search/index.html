@@ -1,0 +1,789 @@
+<!DOCTYPE html><html lang="zh-CN" class="bg-[var(--page-bg)] transition text-[14px] md:text-[16px]" data-overlayscrollbars-initialize data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"> <head><title>Beam Search 束搜索：从序列解码到搜广推候选生成 - phantom9999的博客</title><meta charset="UTF-8"><meta name="description" content="从序列解码的基本原理出发，用手算示例拆解 Beam Search 的扩展、剪枝与长度惩罚，再落到 HNSW、TDM、TIGER/COBRA 和广告关键词生成等搜广推场景，说明它为什么适合候选生成而不适合聊天、排序与竞价。"><meta name="author" content="phantom9999"><meta property="og:site_name" content="phantom9999的博客"><meta property="og:url" content="https://phantom9999.github.io/posts/inference/beam-search/"><meta property="og:title" content="Beam Search 束搜索：从序列解码到搜广推候选生成 - phantom9999的博客"><meta property="og:description" content="从序列解码的基本原理出发，用手算示例拆解 Beam Search 的扩展、剪枝与长度惩罚，再落到 HNSW、TDM、TIGER/COBRA 和广告关键词生成等搜广推场景，说明它为什么适合候选生成而不适合聊天、排序与竞价。"><meta property="og:type" content="article"><meta name="twitter:card" content="summary_large_image"><meta property="twitter:url" content="https://phantom9999.github.io/posts/inference/beam-search/"><meta name="twitter:title" content="Beam Search 束搜索：从序列解码到搜广推候选生成 - phantom9999的博客"><meta name="twitter:description" content="从序列解码的基本原理出发，用手算示例拆解 Beam Search 的扩展、剪枝与长度惩罚，再落到 HNSW、TDM、TIGER/COBRA 和广告关键词生成等搜广推场景，说明它为什么适合候选生成而不适合聊天、排序与竞价。"><meta name="viewport" content="width=device-width"><meta name="generator" content="Astro v5.13.10"><link rel="icon" href="/favicon/favicon-light-32.png" sizes="32x32" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-light-128.png" sizes="128x128" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-light-180.png" sizes="180x180" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-light-192.png" sizes="192x192" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-dark-32.png" sizes="32x32" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon/favicon-dark-128.png" sizes="128x128" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon/favicon-dark-180.png" sizes="180x180" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon/favicon-dark-192.png" sizes="192x192" media="(prefers-color-scheme: dark)"><!-- Set the theme before the page is rendered to avoid a flash --><script>(function(){const DEFAULT_THEME = "auto";
+const LIGHT_MODE = "light";
+const DARK_MODE = "dark";
+const AUTO_MODE = "auto";
+const BANNER_HEIGHT_EXTEND = 30;
+const PAGE_WIDTH = 75;
+const configHue = 250;
+
+			// Load the theme from local storage
+			const theme = localStorage.getItem('theme') || DEFAULT_THEME;
+			switch (theme) {
+				case LIGHT_MODE:
+					document.documentElement.classList.remove('dark');
+					break
+				case DARK_MODE:
+					document.documentElement.classList.add('dark');
+					break
+				case AUTO_MODE:
+					if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+						document.documentElement.classList.add('dark');
+					} else {
+						document.documentElement.classList.remove('dark');
+					}
+			}
+
+			// Load the hue from local storage
+			const hue = localStorage.getItem('hue') || configHue;
+			document.documentElement.style.setProperty('--hue', hue);
+
+			// calculate the --banner-height-extend, which needs to be a multiple of 4 to avoid blurry text
+			let offset = Math.floor(window.innerHeight * (BANNER_HEIGHT_EXTEND / 100));
+			offset = offset - offset % 4;
+			document.documentElement.style.setProperty('--banner-height-extend', `${offset}px`);
+		})();</script><!-- defines global css variables. This will be applied to <html> <body> and some other elements idk why --><script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Beam Search 束搜索：从序列解码到搜广推候选生成","description":"从序列解码的基本原理出发，用手算示例拆解 Beam Search 的扩展、剪枝与长度惩罚，再落到 HNSW、TDM、TIGER/COBRA 和广告关键词生成等搜广推场景，说明它为什么适合候选生成而不适合聊天、排序与竞价。","keywords":["Beam Search","解码策略","推荐系统","向量召回","HNSW","生成式召回","关键词生成"],"author":{"@type":"Person","name":"phantom9999","url":"https://phantom9999.github.io/"},"datePublished":"2026-12-06","inLanguage":"zh-CN"}</script><link rel="alternate" type="application/rss+xml" title="phantom9999" href="https://phantom9999.github.io/rss.xml"><link rel="stylesheet" href="/_astro/Layout.DSulWsr7.css">
+<link rel="stylesheet" href="/_astro/Layout.y4KPJ9hc.css">
+<link rel="stylesheet" href="/_astro/_page_.CYOSZvgx.css">
+<link rel="stylesheet" href="/_astro/_page_.ZlghMKVQ.css">
+<link rel="stylesheet" href="/_astro/about.BtniRLn_.css">
+<style>input.svelte-1wah7ro:focus{outline:0}.search-panel.svelte-1wah7ro{max-height:calc(100vh - 100px);overflow-y:auto}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k){-webkit-appearance:none;height:1.5rem;background-image:var(--color-selection-bar);transition:background-image .15s ease-in-out}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb:active{background:#fff9}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;border-width:0;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb:active{background:#fff9}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb:active{background:#fff9}
+</style><script type="module" src="/_astro/page.Tt-aWRBE.js"></script></head> <body class=" min-h-screen transition " data-overlayscrollbars-initialize data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"> <div id="config-carrier" data-hue="250"></div>    <div id="top-row" class="z-50 pointer-events-none relative transition-all duration-700 max-w-[var(--page-width)] px-0 md:px-4 mx-auto"> <div id="navbar-wrapper" class="pointer-events-auto sticky top-0 transition-all"> <div id="navbar" class="z-50 onload-animation"> <div class="absolute h-8 left-0 right-0 -top-8 bg-[var(--card-bg)] transition"></div> <!-- used for onload animation --> <div class="card-base !overflow-visible max-w-[var(--page-width)] h-[4.5rem] !rounded-t-none mx-auto flex items-center justify-between px-4"> <a href="/" class="btn-plain scale-animation rounded-lg h-[3.25rem] px-5 font-bold active:scale-95"> <div class="flex flex-row text-[var(--primary)] items-center text-md"> <svg width="1em" height="1em" class="text-[1.75rem] mb-1 mr-2" data-icon="material-symbols:home-outline-rounded">   <symbol id="ai:material-symbols:home-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M6 19h3v-5q0-.425.288-.712T10 13h4q.425 0 .713.288T15 14v5h3v-9l-6-4.5L6 10zm-2 0v-9q0-.475.213-.9t.587-.7l6-4.5q.525-.4 1.2-.4t1.2.4l6 4.5q.375.275.588.7T20 10v9q0 .825-.588 1.413T18 21h-4q-.425 0-.712-.288T13 20v-5h-2v5q0 .425-.288.713T10 21H6q-.825 0-1.412-.587T4 19m8-6.75"/></symbol><use href="#ai:material-symbols:home-outline-rounded"></use>  </svg> phantom9999的博客 </div> </a> <div class="hidden md:flex"> <a aria-label="主页" href="/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 主页  </div> </a><a aria-label="归档" href="/archive/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 归档  </div> </a><a aria-label="C++开发" href="/archive/?category=cpp-devel" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> C++开发  </div> </a><a aria-label="模型推理" href="/archive/?category=inference" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 模型推理  </div> </a><a aria-label="AI辅助" href="/archive/?category=ai" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> AI辅助  </div> </a><a aria-label="随笔" href="/archive/?category=essay" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 随笔  </div> </a><a aria-label="关于" href="/about/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 关于  </div> </a><a aria-label="GitHub" href="https://github.com/phantom9999" target="_blank" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> GitHub <svg width="1em" height="1em" class="text-[0.875rem] transition -translate-y-[1px] ml-1 text-black/[0.2] dark:text-white/[0.2]" data-icon="fa6-solid:arrow-up-right-from-square">   <symbol id="ai:fa6-solid:arrow-up-right-from-square" viewBox="0 0 512 512"><path fill="currentColor" d="M320 0c-17.7 0-32 14.3-32 32s14.3 32 32 32h82.7L201.4 265.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L448 109.3V192c0 17.7 14.3 32 32 32s32-14.3 32-32V32c0-17.7-14.3-32-32-32zM80 32C35.8 32 0 67.8 0 112v320c0 44.2 35.8 80 80 80h320c44.2 0 80-35.8 80-80V320c0-17.7-14.3-32-32-32s-32 14.3-32 32v112c0 8.8-7.2 16-16 16H80c-8.8 0-16-7.2-16-16V112c0-8.8 7.2-16 16-16h112c17.7 0 32-14.3 32-32s-14.3-32-32-32z"/></symbol><use href="#ai:fa6-solid:arrow-up-right-from-square"></use>  </svg> </div> </a> </div> <div class="flex"> <!--<SearchPanel client:load>--> <style>astro-island,astro-slot,astro-static-slot{display:contents}</style><script>(()=>{var e=async t=>{await(await t())()};(self.Astro||(self.Astro={})).only=e;window.dispatchEvent(new Event("astro:only"));})();</script><script>(()=>{var A=Object.defineProperty;var g=(i,o,a)=>o in i?A(i,o,{enumerable:!0,configurable:!0,writable:!0,value:a}):i[o]=a;var d=(i,o,a)=>g(i,typeof o!="symbol"?o+"":o,a);{let i={0:t=>m(t),1:t=>a(t),2:t=>new RegExp(t),3:t=>new Date(t),4:t=>new Map(a(t)),5:t=>new Set(a(t)),6:t=>BigInt(t),7:t=>new URL(t),8:t=>new Uint8Array(t),9:t=>new Uint16Array(t),10:t=>new Uint32Array(t),11:t=>1/0*t},o=t=>{let[l,e]=t;return l in i?i[l](e):void 0},a=t=>t.map(o),m=t=>typeof t!="object"||t===null?t:Object.fromEntries(Object.entries(t).map(([l,e])=>[l,o(e)]));class y extends HTMLElement{constructor(){super(...arguments);d(this,"Component");d(this,"hydrator");d(this,"hydrate",async()=>{var b;if(!this.hydrator||!this.isConnected)return;let e=(b=this.parentElement)==null?void 0:b.closest("astro-island[ssr]");if(e){e.addEventListener("astro:hydrate",this.hydrate,{once:!0});return}let c=this.querySelectorAll("astro-slot"),n={},h=this.querySelectorAll("template[data-astro-template]");for(let r of h){let s=r.closest(this.tagName);s!=null&&s.isSameNode(this)&&(n[r.getAttribute("data-astro-template")||"default"]=r.innerHTML,r.remove())}for(let r of c){let s=r.closest(this.tagName);s!=null&&s.isSameNode(this)&&(n[r.getAttribute("name")||"default"]=r.innerHTML)}let p;try{p=this.hasAttribute("props")?m(JSON.parse(this.getAttribute("props"))):{}}catch(r){let s=this.getAttribute("component-url")||"<unknown>",v=this.getAttribute("component-export");throw v&&(s+=` (export ${v})`),console.error(`[hydrate] Error parsing props for component ${s}`,this.getAttribute("props"),r),r}let u;await this.hydrator(this)(this.Component,p,n,{client:this.getAttribute("client")}),this.removeAttribute("ssr"),this.dispatchEvent(new CustomEvent("astro:hydrate"))});d(this,"unmount",()=>{this.isConnected||this.dispatchEvent(new CustomEvent("astro:unmount"))})}disconnectedCallback(){document.removeEventListener("astro:after-swap",this.unmount),document.addEventListener("astro:after-swap",this.unmount,{once:!0})}connectedCallback(){if(!this.hasAttribute("await-children")||document.readyState==="interactive"||document.readyState==="complete")this.childrenConnectedCallback();else{let e=()=>{document.removeEventListener("DOMContentLoaded",e),c.disconnect(),this.childrenConnectedCallback()},c=new MutationObserver(()=>{var n;((n=this.lastChild)==null?void 0:n.nodeType)===Node.COMMENT_NODE&&this.lastChild.nodeValue==="astro:end"&&(this.lastChild.remove(),e())});c.observe(this,{childList:!0}),document.addEventListener("DOMContentLoaded",e)}}async childrenConnectedCallback(){let e=this.getAttribute("before-hydration-url");e&&await import(e),this.start()}async start(){let e=JSON.parse(this.getAttribute("opts")),c=this.getAttribute("client");if(Astro[c]===void 0){window.addEventListener(`astro:${c}`,()=>this.start(),{once:!0});return}try{await Astro[c](async()=>{let n=this.getAttribute("renderer-url"),[h,{default:p}]=await Promise.all([import(this.getAttribute("component-url")),n?import(n):()=>()=>{}]),u=this.getAttribute("component-export")||"default";if(!u.includes("."))this.Component=h[u];else{this.Component=h;for(let f of u.split("."))this.Component=this.Component[f]}return this.hydrator=p,this.hydrate},e,this)}catch(n){console.error(`[astro-island] Error hydrating ${this.getAttribute("component-url")}`,n)}}attributeChangedCallback(){this.hydrate()}}d(y,"observedAttributes",["props"]),customElements.get("astro-island")||customElements.define("astro-island",y)}})();</script><astro-island uid="Z1CiAyk" component-url="/_astro/Search.Do4SXDLo.js" component-export="default" renderer-url="/_astro/client.svelte.BtEbdPyR.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;Search&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> <button aria-label="Display Settings" class="btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="display-settings-switch"> <svg width="1em" height="1em" class="text-[1.25rem]" data-icon="material-symbols:palette-outline">   <symbol id="ai:material-symbols:palette-outline" viewBox="0 0 24 24"><path fill="currentColor" d="M12 22q-2.05 0-3.875-.788t-3.187-2.15t-2.15-3.187T2 12q0-2.075.813-3.9t2.2-3.175T8.25 2.788T12.2 2q2 0 3.775.688t3.113 1.9t2.125 2.875T22 11.05q0 2.875-1.75 4.413T16 17h-1.85q-.225 0-.312.125t-.088.275q0 .3.375.863t.375 1.287q0 1.25-.687 1.85T12 22m-5.5-9q.65 0 1.075-.425T8 11.5t-.425-1.075T6.5 10t-1.075.425T5 11.5t.425 1.075T6.5 13m3-4q.65 0 1.075-.425T11 7.5t-.425-1.075T9.5 6t-1.075.425T8 7.5t.425 1.075T9.5 9m5 0q.65 0 1.075-.425T16 7.5t-.425-1.075T14.5 6t-1.075.425T13 7.5t.425 1.075T14.5 9m3 4q.65 0 1.075-.425T19 11.5t-.425-1.075T17.5 10t-1.075.425T16 11.5t.425 1.075T17.5 13M12 20q.225 0 .363-.125t.137-.325q0-.35-.375-.825T11.75 17.3q0-1.05.725-1.675T14.25 15H16q1.65 0 2.825-.962T20 11.05q0-3.025-2.312-5.038T12.2 4Q8.8 4 6.4 6.325T4 12q0 3.325 2.338 5.663T12 20"/></symbol><use href="#ai:material-symbols:palette-outline"></use>  </svg> </button> <astro-island uid="OXTab" component-url="/_astro/LightDarkSwitch.BA2kylGE.js" component-export="default" renderer-url="/_astro/client.svelte.BtEbdPyR.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;LightDarkSwitch&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> <button aria-label="Menu" name="Nav Menu" class="btn-plain scale-animation rounded-lg w-11 h-11 active:scale-90 md:!hidden" id="nav-menu-switch"> <svg width="1em" height="1em" class="text-[1.25rem]" data-icon="material-symbols:menu-rounded">   <symbol id="ai:material-symbols:menu-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M4 18q-.425 0-.712-.288T3 17t.288-.712T4 16h16q.425 0 .713.288T21 17t-.288.713T20 18zm0-5q-.425 0-.712-.288T3 12t.288-.712T4 11h16q.425 0 .713.288T21 12t-.288.713T20 13zm0-5q-.425 0-.712-.288T3 7t.288-.712T4 6h16q.425 0 .713.288T21 7t-.288.713T20 8z"/></symbol><use href="#ai:material-symbols:menu-rounded"></use>  </svg> </button> </div> <div id="nav-menu-panel" class="float-panel float-panel-closed absolute transition-all fixed right-4 px-2 py-2"> <a href="/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 主页 </div> <svg width="1em" height="1em" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <symbol id="ai:material-symbols:chevron-right-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M12.6 12L8.7 8.1q-.275-.275-.275-.7t.275-.7t.7-.275t.7.275l4.6 4.6q.15.15.213.325t.062.375t-.062.375t-.213.325l-4.6 4.6q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7z"/></symbol><use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 归档 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=cpp-devel" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> C++开发 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=inference" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 模型推理 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=ai" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> AI辅助 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=essay" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 随笔 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/about/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 关于 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="https://github.com/phantom9999" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        " target="_blank"> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> GitHub </div>  <svg width="1em" height="1em" viewBox="0 0 512 512" class="transition text-[0.75rem] text-black/25 dark:text-white/25 -translate-x-1" data-icon="fa6-solid:arrow-up-right-from-square">   <use href="#ai:fa6-solid:arrow-up-right-from-square"></use>  </svg> </a> </div> <astro-island uid="1GTYTO" component-url="/_astro/DisplaySettings.CekAE7bS.js" component-export="default" renderer-url="/_astro/client.svelte.BtEbdPyR.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;DisplaySettings&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> </div> </div> <script type="module">function c(){localStorage.theme==="dark"?(document.documentElement.classList.remove("dark"),localStorage.theme="light"):(document.documentElement.classList.add("dark"),localStorage.theme="dark")}function o(){let t=document.getElementById("scheme-switch");t&&(t.onclick=function(){c()});let n=document.getElementById("display-settings-switch");n&&(n.onclick=function(){let e=document.getElementById("display-setting");e&&e.classList.toggle("float-panel-closed")});let l=document.getElementById("nav-menu-switch");l&&(l.onclick=function(){let e=document.getElementById("nav-menu-panel");e&&e.classList.toggle("float-panel-closed")})}o();</script> <script>(function(){const scriptUrl = "/pagefind/pagefind.js";
+
+async function loadPagefind() {
+    try {
+        const response = await fetch(scriptUrl, { method: 'HEAD' });
+        if (!response.ok) {
+            throw new Error(`Pagefind script not found: ${response.status}`);
+        }
+
+        const pagefind = await import(scriptUrl);
+
+        await pagefind.options({
+            excerptLength: 20
+        });
+
+        window.pagefind = pagefind;
+
+        document.dispatchEvent(new CustomEvent('pagefindready'));
+        console.log('Pagefind loaded and initialized successfully, event dispatched.');
+    } catch (error) {
+        console.error('Failed to load Pagefind:', error);
+        window.pagefind = {
+            search: () => Promise.resolve({ results: [] }),
+            options: () => Promise.resolve(),
+        };
+        document.dispatchEvent(new CustomEvent('pagefindloaderror'));
+        console.log('Pagefind load error, event dispatched.');
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadPagefind);
+} else {
+    loadPagefind();
+}
+})();</script> </div> </div>   <div class="absolute w-full z-30 pointer-events-none" style="top: 5.5rem"> <!-- The pointer-events-none here prevent blocking the click event of the TOC --> <div class="relative max-w-[var(--page-width)] mx-auto pointer-events-auto"> <div id="main-grid" class="transition duration-700 w-full left-0 right-0 grid grid-cols-[17.5rem_auto] grid-rows-[auto_1fr_auto] lg:grid-rows-[auto]
+    mx-auto gap-4 px-0 md:px-4"> <!-- Banner image credit -->  <div id="sidebar" class="mb-4 row-start-2 row-end-3 col-span-2 lg:row-start-1 lg:row-end-2 lg:col-span-1 lg:max-w-[17.5rem] onload-animation w-full"> <div class="flex flex-col w-full gap-4 mb-4"> <div class="card-base p-3"> <a aria-label="Go to About Page" href="/about/" class="group block relative mx-auto mt-1 lg:mx-0 lg:mt-0 mb-3
+       max-w-[12rem] lg:max-w-none overflow-hidden rounded-xl active:scale-95"> <div class="absolute transition pointer-events-none group-hover:bg-black/30 group-active:bg-black/50
+        w-full h-full z-50 flex items-center justify-center"> <svg width="1.13em" height="1em" class="transition opacity-0 scale-90 group-hover:scale-100 group-hover:opacity-100 text-white text-5xl" data-icon="fa6-regular:address-card">   <symbol id="ai:fa6-regular:address-card" viewBox="0 0 576 512"><path fill="currentColor" d="M512 80c8.8 0 16 7.2 16 16v320c0 8.8-7.2 16-16 16H64c-8.8 0-16-7.2-16-16V96c0-8.8 7.2-16 16-16zM64 32C28.7 32 0 60.7 0 96v320c0 35.3 28.7 64 64 64h448c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64zm144 224a64 64 0 1 0 0-128a64 64 0 1 0 0 128m-32 32c-44.2 0-80 35.8-80 80c0 8.8 7.2 16 16 16h192c8.8 0 16-7.2 16-16c0-44.2-35.8-80-80-80zm200-144c-13.3 0-24 10.7-24 24s10.7 24 24 24h80c13.3 0 24-10.7 24-24s-10.7-24-24-24zm0 96c-13.3 0-24 10.7-24 24s10.7 24 24 24h80c13.3 0 24-10.7 24-24s-10.7-24-24-24z"/></symbol><use href="#ai:fa6-regular:address-card"></use>  </svg> </div> <div class="mx-auto lg:w-full h-full lg:mt-0  overflow-hidden relative"> <div class="transition absolute inset-0 dark:bg-black/10 bg-opacity-50 pointer-events-none"></div> <img src="/_astro/demo-avatar.CxcI0ivM_1nbuVe.webp" alt="Profile Image of the Author" style="object-position: center" loading="lazy" decoding="async" fetchpriority="auto" width="512" height="512" class="w-full h-full object-cover">  </div> </a> <div class="px-2"> <div class="font-bold text-xl text-center mb-1 dark:text-neutral-50 transition">phantom9999</div> <div class="h-1 w-5 bg-[var(--primary)] mx-auto rounded-full mb-2 transition"></div> <div class="text-center text-neutral-400 mb-2.5 transition">C++ / 搜广推 / 模型推理 / AI 工具实践</div> <div class="flex flex-wrap gap-2 justify-center mb-1">  <a rel="me" aria-label="GitHub" href="https://github.com/phantom9999" target="_blank" class="btn-regular rounded-lg h-10 gap-2 px-3 font-bold active:scale-95"> <svg width="0.97em" height="1em" class="text-[1.5rem]" data-icon="fa6-brands:github">   <symbol id="ai:fa6-brands:github" viewBox="0 0 496 512"><path fill="currentColor" d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6c-3.3.3-5.6-1.3-5.6-3.6c0-2 2.3-3.6 5.2-3.6c3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9c2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9c.3 2 2.9 3.3 5.9 2.6c2.9-.7 4.9-2.6 4.6-4.6c-.3-1.9-3-3.2-5.9-2.9M244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2c12.8 2.3 17.3-5.6 17.3-12.1c0-6.2-.3-40.4-.3-61.4c0 0-70 15-84.7-29.8c0 0-11.4-29.1-27.8-36.6c0 0-22.9-15.7 1.6-15.4c0 0 24.9 2 38.6 25.8c21.9 38.6 58.6 27.5 72.9 20.9c2.3-16 8.8-27.1 16-33.7c-55.9-6.2-112.3-14.3-112.3-110.5c0-27.5 7.6-41.3 23.6-58.9c-2.6-6.5-11.1-33.3 2.6-67.9c20.9-6.5 69 27 69 27c20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27c13.7 34.7 5.2 61.4 2.6 67.9c16 17.7 25.8 31.5 25.8 58.9c0 96.5-58.9 104.2-114.8 110.5c9.2 7.9 17 22.9 17 46.4c0 33.7-.3 75.4-.3 83.6c0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252C496 113.3 383.5 8 244.8 8M97.2 352.9c-1.3 1-1 3.3.7 5.2c1.6 1.6 3.9 2.3 5.2 1c1.3-1 1-3.3-.7-5.2c-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9c1.6 1 3.6.7 4.3-.7c.7-1.3-.3-2.9-2.3-3.9c-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2c2.3 2.3 5.2 2.6 6.5 1c1.3-1.3.7-4.3-1.3-6.2c-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2c-1.4-2.3-4-3.3-5.6-2"/></symbol><use href="#ai:fa6-brands:github"></use>  </svg> GitHub </a> </div> </div> </div> </div> <div id="sidebar-sticky" class="transition-all duration-700 flex flex-col w-full gap-4 top-4 sticky top-4"> <widget-layout data-id="categories" data-is-collapsed="true" class="pb-4 card-base onload-animation" style="animation-delay: 150ms; --collapsedHeight: 7.5rem;" data-astro-cid-ucso7hve="true"> <div class="font-bold transition text-lg text-neutral-900 dark:text-neutral-100 relative ml-8 mt-4 mb-2
+        before:w-1 before:h-4 before:rounded-md before:bg-[var(--primary)]
+        before:absolute before:left-[-16px] before:top-[5.5px]" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">分类</div> <div id="categories" class="collapse-wrapper px-4 overflow-hidden collapsed" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <a href="/archive/?category=ai" aria-label="View all posts in the ai category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> ai </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 5 </div> </div> </button> </a><a href="/archive/?category=cpp-devel" aria-label="View all posts in the cpp-devel category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> cpp-devel </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 21 </div> </div> </button> </a><a href="/archive/?category=essay" aria-label="View all posts in the essay category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> essay </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 8 </div> </div> </button> </a><a href="/archive/?category=inference" aria-label="View all posts in the inference category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> inference </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 13 </div> </div> </button> </a><a href="/archive/?category=nodejs" aria-label="View all posts in the nodejs category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> nodejs </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 5 </div> </div> </button> </a><a href="/archive/?category=tools" aria-label="View all posts in the tools category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> tools </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 1 </div> </div> </button> </a> </div> <div class="expand-btn px-4 -mb-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <button class="btn-plain rounded-lg w-full h-9" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <div class="text-[var(--primary)] flex items-center justify-center gap-2 -translate-x-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <svg width="1em" height="1em" class="text-[1.75rem]" data-astro-cid-ucso7hve="true" data-icon="material-symbols:more-horiz">   <symbol id="ai:material-symbols:more-horiz" viewBox="0 0 24 24"><path fill="currentColor" d="M6 14q-.825 0-1.412-.587T4 12t.588-1.412T6 10t1.413.588T8 12t-.587 1.413T6 14m6 0q-.825 0-1.412-.587T10 12t.588-1.412T12 10t1.413.588T14 12t-.587 1.413T12 14m6 0q-.825 0-1.412-.587T16 12t.588-1.412T18 10t1.413.588T20 12t-.587 1.413T18 14"/></symbol><use href="#ai:material-symbols:more-horiz"></use>  </svg> 更多 </div> </button> </div> </widget-layout>  <script type="module">class d extends HTMLElement{constructor(){if(super(),this.dataset.isCollapsed!=="true")return;const e=this.dataset.id,t=this.querySelector(".expand-btn"),s=this.querySelector(`#${e}`);t.addEventListener("click",()=>{s.classList.remove("collapsed"),t.classList.add("hidden")})}}customElements.get("widget-layout")||customElements.define("widget-layout",d);</script> <widget-layout data-id="tags" data-is-collapsed="true" class="pb-4 card-base onload-animation" style="animation-delay: 200ms; --collapsedHeight: 7.5rem;" data-astro-cid-ucso7hve="true"> <div class="font-bold transition text-lg text-neutral-900 dark:text-neutral-100 relative ml-8 mt-4 mb-2
+        before:w-1 before:h-4 before:rounded-md before:bg-[var(--primary)]
+        before:absolute before:left-[-16px] before:top-[5.5px]" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">标签</div> <div id="tags" class="collapse-wrapper px-4 overflow-hidden collapsed" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">  <div class="flex gap-2 flex-wrap"> <a href="/archive/?tag=abseil" aria-label="View all posts with the abseil tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  abseil </a><a href="/archive/?tag=agent" aria-label="View all posts with the agent tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  agent </a><a href="/archive/?tag=Agent" aria-label="View all posts with the Agent tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Agent </a><a href="/archive/?tag=AI" aria-label="View all posts with the AI tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AI </a><a href="/archive/?tag=ai-memory" aria-label="View all posts with the ai-memory tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  ai-memory </a><a href="/archive/?tag=AI%E5%86%99%E4%BD%9C" aria-label="View all posts with the AI写作 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AI写作 </a><a href="/archive/?tag=antigravity" aria-label="View all posts with the antigravity tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  antigravity </a><a href="/archive/?tag=AOTInductor" aria-label="View all posts with the AOTInductor tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AOTInductor </a><a href="/archive/?tag=apollo" aria-label="View all posts with the apollo tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  apollo </a><a href="/archive/?tag=asio" aria-label="View all posts with the asio tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  asio </a><a href="/archive/?tag=Beam%20Search" aria-label="View all posts with the Beam Search tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Beam Search </a><a href="/archive/?tag=boost" aria-label="View all posts with the boost tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  boost </a><a href="/archive/?tag=brpc" aria-label="View all posts with the brpc tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  brpc </a><a href="/archive/?tag=bthread" aria-label="View all posts with the bthread tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  bthread </a><a href="/archive/?tag=c%2B%2B" aria-label="View all posts with the c++ tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  c++ </a><a href="/archive/?tag=C%2B%2B" aria-label="View all posts with the C++ tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  C++ </a><a href="/archive/?tag=Cache" aria-label="View all posts with the Cache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Cache </a><a href="/archive/?tag=clash" aria-label="View all posts with the clash tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  clash </a><a href="/archive/?tag=clash-verge" aria-label="View all posts with the clash-verge tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  clash-verge </a><a href="/archive/?tag=claude-code" aria-label="View all posts with the claude-code tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  claude-code </a><a href="/archive/?tag=Claude-Code" aria-label="View all posts with the Claude-Code tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Claude-Code </a><a href="/archive/?tag=claude-mem" aria-label="View all posts with the claude-mem tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  claude-mem </a><a href="/archive/?tag=CLion" aria-label="View all posts with the CLion tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  CLion </a><a href="/archive/?tag=cmake" aria-label="View all posts with the cmake tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  cmake </a><a href="/archive/?tag=concurrent" aria-label="View all posts with the concurrent tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  concurrent </a><a href="/archive/?tag=concurrent-hashmap" aria-label="View all posts with the concurrent-hashmap tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  concurrent-hashmap </a><a href="/archive/?tag=Context-Engineering" aria-label="View all posts with the Context-Engineering tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Context-Engineering </a><a href="/archive/?tag=cpp" aria-label="View all posts with the cpp tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  cpp </a><a href="/archive/?tag=CPU" aria-label="View all posts with the CPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  CPU </a><a href="/archive/?tag=CUDA" aria-label="View all posts with the CUDA tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  CUDA </a><a href="/archive/?tag=dag" aria-label="View all posts with the dag tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  dag </a><a href="/archive/?tag=Dify" aria-label="View all posts with the Dify tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Dify </a><a href="/archive/?tag=Distributed" aria-label="View all posts with the Distributed tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Distributed </a><a href="/archive/?tag=dlopen" aria-label="View all posts with the dlopen tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  dlopen </a><a href="/archive/?tag=docker" aria-label="View all posts with the docker tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  docker </a><a href="/archive/?tag=Embedding" aria-label="View all posts with the Embedding tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Embedding </a><a href="/archive/?tag=fiber" aria-label="View all posts with the fiber tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  fiber </a><a href="/archive/?tag=folly" aria-label="View all posts with the folly tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  folly </a><a href="/archive/?tag=github%20pages" aria-label="View all posts with the github pages tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  github pages </a><a href="/archive/?tag=google" aria-label="View all posts with the google tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  google </a><a href="/archive/?tag=GPU" aria-label="View all posts with the GPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  GPU </a><a href="/archive/?tag=graph%20engine" aria-label="View all posts with the graph engine tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  graph engine </a><a href="/archive/?tag=grpc" aria-label="View all posts with the grpc tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  grpc </a><a href="/archive/?tag=hexo" aria-label="View all posts with the hexo tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  hexo </a><a href="/archive/?tag=hiredis" aria-label="View all posts with the hiredis tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  hiredis </a><a href="/archive/?tag=HNSW" aria-label="View all posts with the HNSW tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  HNSW </a><a href="/archive/?tag=javascript" aria-label="View all posts with the javascript tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  javascript </a><a href="/archive/?tag=jemalloc" aria-label="View all posts with the jemalloc tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  jemalloc </a><a href="/archive/?tag=jeprof" aria-label="View all posts with the jeprof tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  jeprof </a><a href="/archive/?tag=Jetbrains" aria-label="View all posts with the Jetbrains tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Jetbrains </a><a href="/archive/?tag=js" aria-label="View all posts with the js tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  js </a><a href="/archive/?tag=lib" aria-label="View all posts with the lib tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  lib </a><a href="/archive/?tag=lru-cache" aria-label="View all posts with the lru-cache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  lru-cache </a><a href="/archive/?tag=mcp" aria-label="View all posts with the mcp tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  mcp </a><a href="/archive/?tag=memory%20leak" aria-label="View all posts with the memory leak tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  memory leak </a><a href="/archive/?tag=model" aria-label="View all posts with the model tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  model </a><a href="/archive/?tag=MPI" aria-label="View all posts with the MPI tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  MPI </a><a href="/archive/?tag=Multi-GPU" aria-label="View all posts with the Multi-GPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Multi-GPU </a><a href="/archive/?tag=nodejs" aria-label="View all posts with the nodejs tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  nodejs </a><a href="/archive/?tag=NVEmbeddingCache" aria-label="View all posts with the NVEmbeddingCache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  NVEmbeddingCache </a><a href="/archive/?tag=NVIDIA" aria-label="View all posts with the NVIDIA tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  NVIDIA </a><a href="/archive/?tag=NVLink" aria-label="View all posts with the NVLink tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  NVLink </a><a href="/archive/?tag=php" aria-label="View all posts with the php tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  php </a><a href="/archive/?tag=php-devel" aria-label="View all posts with the php-devel tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  php-devel </a><a href="/archive/?tag=PlantCV" aria-label="View all posts with the PlantCV tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  PlantCV </a><a href="/archive/?tag=Plugin" aria-label="View all posts with the Plugin tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Plugin </a><a href="/archive/?tag=projector" aria-label="View all posts with the projector tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  projector </a><a href="/archive/?tag=protobuf" aria-label="View all posts with the protobuf tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  protobuf </a><a href="/archive/?tag=PyTorch" aria-label="View all posts with the PyTorch tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  PyTorch </a><a href="/archive/?tag=queue" aria-label="View all posts with the queue tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  queue </a><a href="/archive/?tag=RAG" aria-label="View all posts with the RAG tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  RAG </a><a href="/archive/?tag=redis" aria-label="View all posts with the redis tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  redis </a><a href="/archive/?tag=Redis" aria-label="View all posts with the Redis tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Redis </a><a href="/archive/?tag=redis_plus_plus" aria-label="View all posts with the redis_plus_plus tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  redis_plus_plus </a><a href="/archive/?tag=RocksDB" aria-label="View all posts with the RocksDB tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  RocksDB </a><a href="/archive/?tag=saved%20model" aria-label="View all posts with the saved model tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  saved model </a><a href="/archive/?tag=serving" aria-label="View all posts with the serving tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  serving </a><a href="/archive/?tag=spin%20lock" aria-label="View all posts with the spin lock tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  spin lock </a><a href="/archive/?tag=strategy%20server" aria-label="View all posts with the strategy server tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  strategy server </a><a href="/archive/?tag=swiss-table" aria-label="View all posts with the swiss-table tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  swiss-table </a><a href="/archive/?tag=Table" aria-label="View all posts with the Table tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Table </a><a href="/archive/?tag=taskflow" aria-label="View all posts with the taskflow tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  taskflow </a><a href="/archive/?tag=tbb" aria-label="View all posts with the tbb tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  tbb </a><a href="/archive/?tag=tensorflow" aria-label="View all posts with the tensorflow tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  tensorflow </a><a href="/archive/?tag=tensorRT" aria-label="View all posts with the tensorRT tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  tensorRT </a><a href="/archive/?tag=triton" aria-label="View all posts with the triton tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  triton </a><a href="/archive/?tag=unite.vim" aria-label="View all posts with the unite.vim tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  unite.vim </a><a href="/archive/?tag=UVM" aria-label="View all posts with the UVM tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  UVM </a><a href="/archive/?tag=v8" aria-label="View all posts with the v8 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  v8 </a><a href="/archive/?tag=vim" aria-label="View all posts with the vim tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  vim </a><a href="/archive/?tag=vim%E6%8F%92%E4%BB%B6" aria-label="View all posts with the vim插件 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  vim插件 </a><a href="/archive/?tag=vim%E9%85%8D%E7%BD%AE" aria-label="View all posts with the vim配置 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  vim配置 </a><a href="/archive/?tag=yaf" aria-label="View all posts with the yaf tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  yaf </a><a href="/archive/?tag=YOLO" aria-label="View all posts with the YOLO tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  YOLO </a><a href="/archive/?tag=%E4%B8%8A%E4%B8%8B%E6%96%87%E5%88%87%E6%8D%A2" aria-label="View all posts with the 上下文切换 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  上下文切换 </a><a href="/archive/?tag=%E4%BB%A3%E7%90%86" aria-label="View all posts with the 代理 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  代理 </a><a href="/archive/?tag=%E4%BC%98%E5%8C%96" aria-label="View all posts with the 优化 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  优化 </a><a href="/archive/?tag=%E4%BD%9C%E7%89%A9%E8%A1%A8%E5%9E%8B" aria-label="View all posts with the 作物表型 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  作物表型 </a><a href="/archive/?tag=%E5%85%B3%E9%94%AE%E8%AF%8D%E7%94%9F%E6%88%90" aria-label="View all posts with the 关键词生成 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  关键词生成 </a><a href="/archive/?tag=%E5%86%9C%E5%AD%A6" aria-label="View all posts with the 农学 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  农学 </a><a href="/archive/?tag=%E5%8D%8F%E7%A8%8B" aria-label="View all posts with the 协程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  协程 </a><a href="/archive/?tag=%E5%8D%9A%E5%AE%A2" aria-label="View all posts with the 博客 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  博客 </a><a href="/archive/?tag=%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA" aria-label="View all posts with the 博客搭建 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  博客搭建 </a><a href="/archive/?tag=%E5%90%91%E9%87%8F%E5%8F%AC%E5%9B%9E" aria-label="View all posts with the 向量召回 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  向量召回 </a><a href="/archive/?tag=%E5%9B%A2%E9%98%9F%E9%83%A8%E7%BD%B2" aria-label="View all posts with the 团队部署 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  团队部署 </a><a href="/archive/?tag=%E5%9F%BA%E7%A1%80%E5%BA%93" aria-label="View all posts with the 基础库 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  基础库 </a><a href="/archive/?tag=%E5%A4%9AGPU" aria-label="View all posts with the 多GPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  多GPU </a><a href="/archive/?tag=%E5%A4%A7%E6%A8%A1%E5%9E%8B" aria-label="View all posts with the 大模型 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  大模型 </a><a href="/archive/?tag=%E5%B9%B6%E5%8F%91" aria-label="View all posts with the 并发 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  并发 </a><a href="/archive/?tag=%E5%B9%B6%E5%8F%91%E6%95%B0%E6%8D%AE%E7%BB%93%E6%9E%84" aria-label="View all posts with the 并发数据结构 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  并发数据结构 </a><a href="/archive/?tag=%E5%BC%82%E6%AD%A5%E7%BC%96%E7%A8%8B" aria-label="View all posts with the 异步编程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  异步编程 </a><a href="/archive/?tag=%E6%8E%A8%E7%90%86" aria-label="View all posts with the 推理 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  推理 </a><a href="/archive/?tag=%E6%8E%A8%E8%8D%90%E7%B3%BB%E7%BB%9F" aria-label="View all posts with the 推荐系统 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  推荐系统 </a><a href="/archive/?tag=%E6%99%BA%E6%85%A7%E5%86%9C%E4%B8%9A" aria-label="View all posts with the 智慧农业 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  智慧农业 </a><a href="/archive/?tag=%E6%A8%A1%E5%9E%8B" aria-label="View all posts with the 模型 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  模型 </a><a href="/archive/?tag=%E7%94%9F%E6%88%90%E5%BC%8F%E5%8F%AC%E5%9B%9E" aria-label="View all posts with the 生成式召回 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  生成式召回 </a><a href="/archive/?tag=%E7%94%A8%E6%88%B7%E6%80%81%E7%BA%BF%E7%A8%8B" aria-label="View all posts with the 用户态线程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  用户态线程 </a><a href="/archive/?tag=%E7%9F%A5%E8%AF%86%E5%BA%93" aria-label="View all posts with the 知识库 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  知识库 </a><a href="/archive/?tag=%E7%A7%81%E6%9C%89%E9%83%A8%E7%BD%B2" aria-label="View all posts with the 私有部署 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  私有部署 </a><a href="/archive/?tag=%E7%A7%91%E7%A0%94" aria-label="View all posts with the 科研 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  科研 </a><a href="/archive/?tag=%E7%BA%A4%E7%A8%8B" aria-label="View all posts with the 纤程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  纤程 </a><a href="/archive/?tag=%E7%BA%BF%E7%A8%8B%E6%B1%A0" aria-label="View all posts with the 线程池 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  线程池 </a><a href="/archive/?tag=%E7%BD%91%E7%BB%9C%E7%BC%96%E7%A8%8B" aria-label="View all posts with the 网络编程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  网络编程 </a><a href="/archive/?tag=%E8%87%AA%E6%97%8B%E9%94%81" aria-label="View all posts with the 自旋锁 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  自旋锁 </a><a href="/archive/?tag=%E8%A7%A3%E7%A0%81%E7%AD%96%E7%95%A5" aria-label="View all posts with the 解码策略 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  解码策略 </a><a href="/archive/?tag=%E8%BF%9C%E7%A8%8B%E9%85%8D%E7%BD%AE" aria-label="View all posts with the 远程配置 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  远程配置 </a> </div>  </div> <div class="expand-btn px-4 -mb-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <button class="btn-plain rounded-lg w-full h-9" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <div class="text-[var(--primary)] flex items-center justify-center gap-2 -translate-x-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <svg width="1em" height="1em" viewBox="0 0 24 24" class="text-[1.75rem]" data-astro-cid-ucso7hve="true" data-icon="material-symbols:more-horiz">   <use href="#ai:material-symbols:more-horiz"></use>  </svg> 更多 </div> </button> </div> </widget-layout>   </div> </div> <main id="swup-container" class="transition-swup-fade col-span-2 lg:col-span-1 overflow-hidden"> <div id="content-wrapper" class="onload-animation"> <!-- the overflow-hidden here prevent long text break the layout--> <!-- make id different from windows.swup global property -->   <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative mb-4"> <div id="post-container" class="card-base z-10 px-6 md:px-9 pt-6 pb-4 relative w-full "> <!-- word count and reading time --> <div class="flex flex-row text-black/30 dark:text-white/30 gap-5 mb-3 transition onload-animation"> <div class="flex flex-row items-center"> <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"> <svg width="1em" height="1em" data-icon="material-symbols:notes-rounded">   <symbol id="ai:material-symbols:notes-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M4 18q-.425 0-.712-.288T3 17t.288-.712T4 16h10q.425 0 .713.288T15 17t-.288.713T14 18zm0-5q-.425 0-.712-.288T3 12t.288-.712T4 11h16q.425 0 .713.288T21 12t-.288.713T20 13zm0-5q-.425 0-.712-.288T3 7t.288-.712T4 6h16q.425 0 .713.288T21 7t-.288.713T20 8z"/></symbol><use href="#ai:material-symbols:notes-rounded"></use>  </svg> </div> <div class="text-sm">6550  字</div> </div> <div class="flex flex-row items-center"> <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"> <svg width="1em" height="1em" data-icon="material-symbols:schedule-outline-rounded">   <symbol id="ai:material-symbols:schedule-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M13 11.6V8q0-.425-.288-.712T12 7t-.712.288T11 8v3.975q0 .2.075.388t.225.337l3.3 3.3q.275.275.7.275T16 16t.275-.7t-.275-.7zM12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22m0-2q3.325 0 5.663-2.337T20 12t-2.337-5.663T12 4T6.337 6.338T4 12t2.338 5.663T12 20"/></symbol><use href="#ai:material-symbols:schedule-outline-rounded"></use>  </svg> </div> <div class="text-sm"> 33  分钟 </div> </div> </div> <!-- title --> <div class="relative onload-animation"> <div data-pagefind-body data-pagefind-weight="10" data-pagefind-meta="title" class="transition w-full block font-bold mb-3
+                    text-3xl md:text-[2.25rem]/[2.75rem]
+                    text-black/90 dark:text-white/90
+                    md:before:w-1 before:h-5 before:rounded-md before:bg-[var(--primary)]
+                    before:absolute before:top-[0.75rem] before:left-[-1.125rem]
+                "> Beam Search 束搜索：从序列解码到搜广推候选生成 </div> </div> <!-- metadata --> <div class="onload-animation"> <div class="flex flex-wrap text-neutral-500 dark:text-neutral-400 items-center gap-4 gap-x-4 gap-y-2 mb-5"> <!-- publish date --> <div class="flex items-center"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:calendar-today-outline-rounded">   <symbol id="ai:material-symbols:calendar-today-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M5 22q-.825 0-1.412-.587T3 20V6q0-.825.588-1.412T5 4h1V3q0-.425.288-.712T7 2t.713.288T8 3v1h8V3q0-.425.288-.712T17 2t.713.288T18 3v1h1q.825 0 1.413.588T21 6v14q0 .825-.587 1.413T19 22zm0-2h14V10H5zM5 8h14V6H5zm0 0V6z"/></symbol><use href="#ai:material-symbols:calendar-today-outline-rounded"></use>  </svg> </div> <span class="text-50 text-sm font-medium">2026-12-06</span> </div> <!-- update date -->  <!-- categories --> <div class="flex items-center"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:book-2-outline-rounded">   <symbol id="ai:material-symbols:book-2-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M6 15.325q.35-.175.725-.25T7.5 15H8V4h-.5q-.625 0-1.062.438T6 5.5zM10 15h8V4h-8zm-4 .325V4zM7.5 22q-1.45 0-2.475-1.025T4 18.5v-13q0-1.45 1.025-2.475T7.5 2H18q.825 0 1.413.587T20 4v12.525q0 .2-.162.363t-.588.362q-.35.175-.55.5t-.2.75t.2.763t.55.487t.55.413t.2.562v.25q0 .425-.288.725T19 22zm0-2h9.325q-.15-.35-.237-.712T16.5 18.5q0-.4.075-.775t.25-.725H7.5q-.65 0-1.075.438T6 18.5q0 .65.425 1.075T7.5 20"/></symbol><use href="#ai:material-symbols:book-2-outline-rounded"></use>  </svg> </div> <div class="flex flex-row flex-nowrap items-center"> <a href="/archive/?category=inference" aria-label="View all posts in the inference category" class="link-lg transition text-50 text-sm font-medium
+                            hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> inference </a> </div> </div> <!-- tags --> <div class="items-center flex"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:tag-rounded">   <symbol id="ai:material-symbols:tag-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="m9 16l-.825 3.275q-.075.325-.325.525t-.6.2q-.475 0-.775-.375T6.3 18.8L7 16H4.275q-.5 0-.8-.387T3.3 14.75q.075-.35.35-.55t.625-.2H7.5l1-4H5.775q-.5 0-.8-.387T4.8 8.75q.075-.35.35-.55t.625-.2H9l.825-3.275Q9.9 4.4 10.15 4.2t.6-.2q.475 0 .775.375t.175.825L11 8h4l.825-3.275q.075-.325.325-.525t.6-.2q.475 0 .775.375t.175.825L17 8h2.725q.5 0 .8.387t.175.863q-.075.35-.35.55t-.625.2H16.5l-1 4h2.725q.5 0 .8.388t.175.862q-.075.35-.35.55t-.625.2H15l-.825 3.275q-.075.325-.325.525t-.6.2q-.475 0-.775-.375T12.3 18.8L13 16zm.5-2h4l1-4h-4z"/></symbol><use href="#ai:material-symbols:tag-rounded"></use>  </svg> </div> <div class="flex flex-row flex-nowrap items-center"> <div class="hidden mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=Beam%20Search" aria-label="View all posts with the Beam Search tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> Beam Search </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=%E8%A7%A3%E7%A0%81%E7%AD%96%E7%95%A5" aria-label="View all posts with the 解码策略 tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> 解码策略 </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=%E6%8E%A8%E8%8D%90%E7%B3%BB%E7%BB%9F" aria-label="View all posts with the 推荐系统 tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> 推荐系统 </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=%E5%90%91%E9%87%8F%E5%8F%AC%E5%9B%9E" aria-label="View all posts with the 向量召回 tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> 向量召回 </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=HNSW" aria-label="View all posts with the HNSW tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> HNSW </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=%E7%94%9F%E6%88%90%E5%BC%8F%E5%8F%AC%E5%9B%9E" aria-label="View all posts with the 生成式召回 tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> 生成式召回 </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=%E5%85%B3%E9%94%AE%E8%AF%8D%E7%94%9F%E6%88%90" aria-label="View all posts with the 关键词生成 tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> 关键词生成 </a>  </div> </div> </div> <div class="border-[var(--line-divider)] border-dashed border-b-[1px] mb-5"></div> </div> <!-- always show cover as long as it has one -->  <div data-pagefind-body class="prose dark:prose-invert prose-base !max-w-none custom-md mb-6 markdown-content onload-animation"> <!--<div class="prose dark:prose-invert max-w-none custom-md">--> <!--<div class="max-w-none custom-md">-->  <section><h1 id="结论先行">结论先行<a class="anchor" href="#结论先行"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p>Beam Search（束搜索）是一种<strong>有预算的最佳优先搜索</strong>：每一步只为每个候选前缀保留 <code>w</code> 条最优扩展，用有限的算力逼近“全局概率最大”的序列。它既不是贪心，也不是穷举，而是两者之间的可调折中。</p><p>本文的四个结论：</p><ol>
+<li><strong>解码层面</strong>：束宽 <code>w=1</code> 就是贪心；<code>w</code> 足够大且从不剪枝时退化为穷举；实际系统靠 <code>w</code> 在效果与延迟之间做权衡。</li>
+<li><strong>任务层面</strong>：它适合“输入有标准答案、输出是封闭集合”的任务，如翻译、ASR、OCR、query/关键词改写；不适合开放式聊天，因为似然最大化会带来无聊、重复的文本。</li>
+<li><strong>搜广推层面</strong>：它更像一个“候选生成骨架”而不是某个具体算法。HNSW 的 Layer 0、TDM 的逐层树检索、TIGER/COBRA 的 Semantic ID 解码，本质都是束搜索的不同变体。</li>
+<li><strong>边界层面</strong>：束分数只用于“保留哪些候选”，不能直接当排序分数或 eCPM；排序与竞价拍卖不应使用束搜索。</li>
+</ol><blockquote>
+<p>标注约定：文中“论文自述”指作者在论文中报告的实验结果；“单一来源”指仅有本次调研的一份资料；“工程推断”指根据系统结构做出的经验判断，不是论文结论。</p>
+</blockquote></section>
+<section><h1 id="一概念在贪心与穷举之间取一个束">一、概念：在贪心与穷举之间取一个束<a class="anchor" href="#一概念在贪心与穷举之间取一个束"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="11-序列解码要解决什么">1.1 序列解码要解决什么<a class="anchor" href="#11-序列解码要解决什么"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>自回归模型把序列概率分解为逐 token 的条件概率：</p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>P</mi><mo stretchy="false">(</mo><msub><mi>y</mi><mrow><mn>1</mn><mo>:</mo><mi>T</mi></mrow></msub><mo>∣</mo><mi>x</mi><mo stretchy="false">)</mo><mo>=</mo><munderover><mo>∏</mo><mrow><mi>t</mi><mo>=</mo><mn>1</mn></mrow><mi>T</mi></munderover><mi>P</mi><mo stretchy="false">(</mo><msub><mi>y</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>y</mi><mrow><mo>&#x3C;</mo><mi>t</mi></mrow></msub><mo separator="true">,</mo><mi>x</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">P(y_{1:T}\mid x)=\prod_{t=1}^{T}P(y_t\mid y_{&#x3C;t},x)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.13889em;">P</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">1</span><span class="mrel mtight">:</span><span class="mord mathnormal mtight" style="margin-right:0.13889em;">T</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∣</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal">x</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:3.0954em;vertical-align:-1.2671em;"></span><span class="mop op-limits"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.8283em;"><span style="top:-1.8829em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="mrel mtight">=</span><span class="mord mtight">1</span></span></span></span><span style="top:-3.05em;"><span class="pstrut" style="height:3.05em;"></span><span><span class="mop op-symbol large-op">∏</span></span></span><span style="top:-4.3em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.13889em;">T</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.2671em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.13889em;">P</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">t</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∣</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mrel mtight">&#x3C;</span><span class="mord mathnormal mtight">t</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.1774em;"><span></span></span></span></span></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">x</span><span class="mclose">)</span></span></span></span></span><p>解码的目标是找到使该概率最大的序列。词表大小为 <code>|V|</code>、长度为 <code>T</code> 时，穷举需要检查 <code>|V|^T</code> 条序列，词表五万、长度二十就是天文数字；贪心每步只选概率最高的一个 token，代价低，但一步选错后面无法回头。</p><p>束搜索的做法是：维护 <code>w</code> 条“当前最优前缀”，每步把每条前缀用整个词表扩展一次，得到 <code>w×|V|</code> 个候选，按累积对数概率排序，只保留前 <code>w</code> 条。累积分数为：</p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>s</mi><mo stretchy="false">(</mo><msub><mi>y</mi><mrow><mn>1</mn><mo>:</mo><mi>t</mi></mrow></msub><mo stretchy="false">)</mo><mo>=</mo><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>t</mi></munderover><mi>log</mi><mo>⁡</mo><mi>P</mi><mo stretchy="false">(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>∣</mo><msub><mi>y</mi><mrow><mo>&#x3C;</mo><mi>i</mi></mrow></msub><mo separator="true">,</mo><mi>x</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">s(y_{1:t})=\sum_{i=1}^{t}\log P(y_i\mid y_{&#x3C;i},x)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal">s</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">1</span><span class="mrel mtight">:</span><span class="mord mathnormal mtight">t</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:3.0582em;vertical-align:-1.2777em;"></span><span class="mop op-limits"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.7806em;"><span style="top:-1.8723em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">i</span><span class="mrel mtight">=</span><span class="mord mtight">1</span></span></span></span><span style="top:-3.05em;"><span class="pstrut" style="height:3.05em;"></span><span><span class="mop op-symbol large-op">∑</span></span></span><span style="top:-4.3em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.2777em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">lo<span style="margin-right:0.01389em;">g</span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.13889em;">P</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∣</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mrel mtight">&#x3C;</span><span class="mord mathnormal mtight">i</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.1774em;"><span></span></span></span></span></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">x</span><span class="mclose">)</span></span></span></span></span><p>用对数概率而不是概率连乘，是为了避免长序列的浮点下溢，并把乘法变成加法。每步的代价是 <code>w×|V|</code> 次打分与排序，总复杂度 <code>O(w·|V|·T)</code>；相比贪心的 <code>O(|V|·T)</code> 只多一个常数因子 <code>w</code>，相比穷举则是指数级节省。</p></section><section><h2 id="12-与贪心采样穷举的对比">1.2 与贪心、采样、穷举的对比<a class="anchor" href="#12-与贪心采样穷举的对比"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>策略</th><th>每步保留条数</th><th>每步代价</th><th>搜索性质</th><th>典型效果与问题</th></tr></thead><tbody><tr><td>贪心 Greedy</td><td>1</td><td>O(V)</td><td>局部最优</td><td>快、确定；短视，长输出容易重复</td></tr><tr><td>束搜索 Beam</td><td>w</td><td>O(w·V)</td><td>近似全局</td><td>比贪心更稳、确定；仍可能剪掉最优路径，输出偏保守</td></tr><tr><td>采样 Sampling</td><td>1（按分布抽）</td><td>O(V)</td><td>随机</td><td>多样、自然；不可复现，可能跑题</td></tr><tr><td>穷举 Exhaustive</td><td>V^T</td><td>指数</td><td>精确全局最优</td><td>理论正确但不可行，只适合极小搜索空间</td></tr></tbody></table><p>表中 <code>V</code> 表示词表大小。最容易被忽略的是“效果”一列：束搜索提升的是<strong>似然</strong>，不必然提升<strong>人类评价</strong>。在翻译、ASR 这类有参考译文或转写的任务上，似然与准确率通常正相关；在开放式对话上，二者会脱节，这正是第三节要讨论的问题。</p></section></section>
+<section><h1 id="二手算一遍w2三步五个-token">二、手算一遍：<code>w=2</code>、三步、五个 token<a class="anchor" href="#二手算一遍w2三步五个-token"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p>为了看清每一步发生了什么，取词表 <code>V={A,B,C,D,E}</code>，其中 <code>E</code> 是结束符 EOS，束宽 <code>w=2</code>，最多生成三步。下面的条件概率是人为设定的玩具分布，只用于演示算法，不代表任何真实模型。</p><section><h2 id="21-第一步从空前缀扩展-5-个候选">2.1 第一步：从空前缀扩展 5 个候选<a class="anchor" href="#21-第一步从空前缀扩展-5-个候选"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>候选</th><th>概率</th><th>累积 log 概率</th><th>是否进入束</th></tr></thead><tbody><tr><td>A</td><td>0.40</td><td>-0.916</td><td>是</td></tr><tr><td>B</td><td>0.30</td><td>-1.204</td><td>是</td></tr><tr><td>C</td><td>0.20</td><td>-1.609</td><td>否</td></tr><tr><td>D</td><td>0.07</td><td>-2.659</td><td>否</td></tr><tr><td>E（EOS）</td><td>0.03</td><td>-3.507</td><td>否</td></tr></tbody></table><p>空前缀的分数为 0，第一步的累积分数就是各 token 的 log 概率。保留 A、B 两条前缀。注意 E 虽然是合法的结束符，但它没有进入前二，因此作为完整序列被丢弃——<strong>结束符候选也要参与排序，不是见到就保留</strong>。</p></section><section><h2 id="22-第二步2510-个候选剪到-2-条">2.2 第二步：2×5=10 个候选，剪到 2 条<a class="anchor" href="#22-第二步2510-个候选剪到-2-条"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>前缀</th><th>扩展 token</th><th>序列概率</th><th>累积 log 概率</th><th>排名</th></tr></thead><tbody><tr><td>A</td><td>A</td><td>0.40×0.35=0.140</td><td>-1.966</td><td>1，保留</td></tr><tr><td>A</td><td>B</td><td>0.40×0.34=0.136</td><td>-1.995</td><td>2，保留</td></tr><tr><td>A</td><td>C</td><td>0.40×0.15=0.060</td><td>-2.813</td><td>4</td></tr><tr><td>A</td><td>D</td><td>0.40×0.10=0.040</td><td>-3.219</td><td>6</td></tr><tr><td>A</td><td>E</td><td>0.40×0.06=0.024</td><td>-3.730</td><td>8</td></tr><tr><td>B</td><td>A</td><td>0.30×0.10=0.030</td><td>-3.507</td><td>7</td></tr><tr><td>B</td><td>B</td><td>0.30×0.45=0.135</td><td>-2.002</td><td>3，剪掉</td></tr><tr><td>B</td><td>C</td><td>0.30×0.25=0.075</td><td>-2.590</td><td>5</td></tr><tr><td>B</td><td>D</td><td>0.30×0.15=0.045</td><td>-3.101</td><td>6</td></tr><tr><td>B</td><td>E</td><td>0.30×0.05=0.015</td><td>-4.200</td><td>9</td></tr></tbody></table><p>这里出现了束搜索最关键的取舍：<code>BB</code> 的概率是 0.135，只比 <code>AB</code> 的 0.136 少 0.001，却因为排名第三被整条剪掉。后面即使 <code>BB</code> 能以极高概率接上 EOS，也已经没有机会。<strong>束搜索不保证全局最优</strong>，它只是把“可能的好路径”压缩到 <code>w</code> 条。</p></section><section><h2 id="23-第三步两条前缀再扩展遇到-eos">2.3 第三步：两条前缀再扩展，遇到 EOS<a class="anchor" href="#23-第三步两条前缀再扩展遇到-eos"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>前缀</th><th>扩展 token</th><th>序列概率</th><th>累积 log 概率</th><th>结果</th></tr></thead><tbody><tr><td>AA</td><td>E</td><td>0.140×0.80=0.1120</td><td>-2.189</td><td>完成，保留</td></tr><tr><td>AA</td><td>A/B/C/D</td><td>各 0.140×0.05=0.0070</td><td>-4.962</td><td>淘汰</td></tr><tr><td>AB</td><td>E</td><td>0.136×0.85=0.1156</td><td>-2.158</td><td>完成，保留</td></tr><tr><td>AB</td><td>A</td><td>0.136×0.02=0.00272</td><td>-5.907</td><td>淘汰</td></tr><tr><td>AB</td><td>B</td><td>0.136×0.03=0.00408</td><td>-5.502</td><td>淘汰</td></tr><tr><td>AB</td><td>C/D</td><td>0.136×0.05=0.00680</td><td>-4.991</td><td>淘汰</td></tr></tbody></table><p>第三步的 10 个候选中，<code>ABE</code> 和 <code>AAE</code> 都以 EOS 结束，进入“已完成集合”；由于两条前缀都已结束，搜索终止，返回累积概率更高的 <code>ABE</code>（0.1156 > 0.1120）。如果此时完成数不足 <code>w</code>，或者还没到最大长度，算法会把已完成的序列暂存，继续扩展未完成的活跃前缀，直到凑够 <code>w</code> 条完成序列或触达长度上限。</p><p>顺带验证一下全局最优的反例：如果 <code>BBE</code> 的结束概率是 0.99，它的分数会是 0.135×0.99=0.1337，高于 <code>ABE</code> 的 0.1156；但 <code>BB</code> 在第二步已经被剪掉。这个反例说明，<strong>加宽束、调整分数、改约束，本质上都是在决定“哪些路径值得留下来”</strong>。</p></section><section><h2 id="24-w1-退化为贪心">2.4 <code>w=1</code> 退化为贪心<a class="anchor" href="#24-w1-退化为贪心"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>若把 <code>w</code> 设为 1，每步只保留一条前缀，第二步只会保留 <code>AA</code>，第三步返回 <code>AAE</code>，与贪心解码完全一致。反过来，若 <code>w</code> 大到没有任何候选被剪掉，束搜索就变成穷举。因此可以把束搜索理解为“在贪心和穷举之间滑动 <code>w</code> 这个旋钮”。</p></section><section><h2 id="25-长度惩罚别让短序列占便宜">2.5 长度惩罚：别让短序列占便宜<a class="anchor" href="#25-长度惩罚别让短序列占便宜"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>对数概率都是负数，越长越小。如果允许模型在任意位置输出 EOS，直接用累积 log 概率会系统性偏向短句。常见做法是除以长度的幂：</p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>score</mtext><mo stretchy="false">(</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><msup><mi>T</mi><mi>β</mi></msup></mfrac><munderover><mo>∑</mo><mrow><mi>t</mi><mo>=</mo><mn>1</mn></mrow><mi>T</mi></munderover><mi>log</mi><mo>⁡</mo><mi>P</mi><mo stretchy="false">(</mo><msub><mi>y</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>y</mi><mrow><mo>&#x3C;</mo><mi>t</mi></mrow></msub><mo separator="true">,</mo><mi>x</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\text{score}(y)=\frac{1}{T^{\beta}}\sum_{t=1}^{T}\log P(y_t\mid y_{&#x3C;t},x)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord text"><span class="mord">score</span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:3.0954em;vertical-align:-1.2671em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">T</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7751em;"><span style="top:-2.989em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.05278em;">β</span></span></span></span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop op-limits"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.8283em;"><span style="top:-1.8829em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="mrel mtight">=</span><span class="mord mtight">1</span></span></span></span><span style="top:-3.05em;"><span class="pstrut" style="height:3.05em;"></span><span><span class="mop op-symbol large-op">∑</span></span></span><span style="top:-4.3em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.13889em;">T</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.2671em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">lo<span style="margin-right:0.01389em;">g</span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.13889em;">P</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">t</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∣</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.03588em;">y</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mrel mtight">&#x3C;</span><span class="mord mathnormal mtight">t</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.1774em;"><span></span></span></span></span></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">x</span><span class="mclose">)</span></span></span></span></span><p>其中 <code>T</code> 是序列长度，<code>β</code> 通常取约 0.75（D2L 束搜索章节）。<code>β=0</code> 不惩罚，<code>β=1</code> 等价于平均每 token 对数概率，<code>β</code> 越大越鼓励长序列。上例两条序列长度都为 3，<code>T^0.75≈2.28</code>，归一化后 <code>ABE</code> 为 -0.947、<code>AAE</code> 为 -0.960，排序不变；但一旦候选长度不同，惩罚项就会改变最终选择。Hugging Face 等框架用 <code>length_penalty</code> 暴露这一项，具体默认值与公式以所用版本文档为准（HF Transformers v5.2.0）。</p></section></section>
+<section><h1 id="三为什么聊天模型默认不用-beam-search">三、为什么聊天模型默认不用 Beam Search<a class="anchor" href="#三为什么聊天模型默认不用-beam-search"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="31-似然最大化会生成无聊文本">3.1 似然最大化会生成“无聊文本”<a class="anchor" href="#31-似然最大化会生成无聊文本"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Holtzman 等人 2019 年的论文《The Curious Case of Neural Text Degeneration》指出：以最大化序列概率为目标的解码（包括束搜索）在开放式生成中会产生重复、空洞、过于通用的文本；人类语言的概率分布并不是“每一步都选最可能的词”。束搜索越宽，越倾向于找到高概率但平庸的表达。这是“文本退化”问题的核心，也是主流聊天模型默认采用采样（temperature、top-p、top-k）而不是束搜索的直接原因（论文结论，2019/ICLR 2020）。</p><p>一个直观例子：面对“今天心情不好”这样的输入，概率最高的回复往往是“抱抱你，会好起来的”这类安全但泛化的话；束搜索会稳定地选出它，而采样能给出更有个性、更贴合上下文的回答。<strong>聊天要的是分布中的多样性，不是分布峰值。</strong></p></section><section><h2 id="32-确定性与产品体验">3.2 确定性与产品体验<a class="anchor" href="#32-确定性与产品体验"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>束搜索是确定性的：同样的输入、同样的模型、同样的束宽，输出完全一致。对翻译和 OCR 这是优点，便于复现和评测；对聊天则是缺点——用户重复问同一个问题会得到一模一样的回答，多轮对话也缺少变化。产品上常用的 <code>temperature</code>、<code>top-p</code>、<code>repetition_penalty</code> 都是为随机性和多样性服务的，与束搜索的目标相反。</p></section><section><h2 id="33-kv-cache-与连续批处理的成本">3.3 KV cache 与连续批处理的成本<a class="anchor" href="#33-kv-cache-与连续批处理的成本"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>从服务端看，束搜索会把每个请求的活跃序列数乘以 <code>w</code>。自回归解码的 KV cache 显存、注意力计算和采样开销都会随活跃序列数增长；连续批处理（continuous batching）按“每个请求一条序列”来调度，束搜索会让一个请求占用多个槽位，降低可并发的请求数，吞吐下降。具体倍数取决于实现、批次构成和缓存复用方式，但“束宽直接放大解码态内存”这个方向是确定的（工程推断，非本文实测）。</p></section><section><h2 id="34-任务匹配有标准答案才值得搜">3.4 任务匹配：有标准答案才值得搜<a class="anchor" href="#34-任务匹配有标准答案才值得搜"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>任务</th><th>是否有标准答案或闭集</th><th>默认解码</th><th>原因</th></tr></thead><tbody><tr><td>机器翻译</td><td>有参考译文</td><td>束搜索，宽度约 4–10</td><td>似然与 BLEU 通常正相关</td></tr><tr><td>语音识别 ASR</td><td>有转写文本</td><td>束搜索或前缀束</td><td>声学与语言模型联合打分</td></tr><tr><td>OCR</td><td>有字符序列</td><td>束搜索或约束解码</td><td>输出空间受词典约束</td></tr><tr><td>开放聊天</td><td>无</td><td>采样（top-p/temperature）</td><td>需要多样性与自然度</td></tr><tr><td>广告关键词改写</td><td>有合法词表</td><td>trie 约束束搜索</td><td>只能输出已投放词</td></tr></tbody></table><p>表中的宽度 4–10 来自 D2L 对翻译、ASR 的工程总结；线上广告系统常见 4–20，后文会给出具体案例。</p></section></section>
+<section><h1 id="四搜广推里的-beam-search候选生成的主力骨架">四、搜广推里的 Beam Search：候选生成的主力骨架<a class="anchor" href="#四搜广推里的-beam-search候选生成的主力骨架"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p>推荐系统很少在论文标题里写“beam search”，但它的影子无处不在：向量索引的 <code>efSearch</code>、树模型的逐层 top-k、生成式召回的约束解码，都是“每步保留若干候选、按分数剪枝”的同一套思想。区别只在于搜索空间是图、树，还是 token 序列。</p><section><h2 id="41-向量召回hnsw-的-layer-0-就是束搜索">4.1 向量召回：HNSW 的 Layer 0 就是束搜索<a class="anchor" href="#41-向量召回hnsw-的-layer-0-就是束搜索"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>HNSW（Hierarchical Navigable Small World）用多层图组织向量：上层稀疏、用于快速跳转，底层包含全部向量、用于精细搜索。查询时从顶层入口开始，每层贪心地走向更近的邻居，直到第 1 层；到了 Layer 0，就不再是单条贪心路径，而是维护一个宽度为 <code>efSearch</code> 的候选集合做束搜索。</p><p>具体实现通常维护两个堆：</p><ul>
+<li><strong>candidates（最小堆）</strong>：按距离从近到远存放待扩展的节点，每次弹出最近的候选；</li>
+<li><strong>results（最大堆）</strong>：存放当前找到的 <code>efSearch</code> 个最近邻，堆顶是其中最差的；</li>
+<li><strong>visited 集合</strong>：避免重复扩展。</li>
+</ul><p>对弹出的候选，遍历它的邻居并计算距离。若邻居比 results 的堆顶更近，或 results 还没满，就同时压入两个堆；否则直接跳过。终止条件是“最近的未访问候选已经比 results 中最差的还远，且 results 已满”——此时剩余候选不可能再改进结果。这里的 <code>efSearch</code> 就是束宽：它越大，保留的候选越多，召回越高，距离计算次数和延迟也越大（华为云技术博客）。</p><p>主流向量库都把这个旋钮暴露给用户：Milvus 的 <code>ef</code>、Faiss 的 <code>efSearch</code>、Qdrant 的 <code>hnsw_ef</code> 本质相同。Lucene 的 HNSW 实现在 100 万条 128 维 SIFT 向量上做过一组基准（<code>M=16</code>、<code>efConstruction=500</code>）：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>候选数（n_cands，作用等同 efSearch）</th><th>Recall</th><th>QPS</th></tr></thead><tbody><tr><td>10</td><td>0.603</td><td>7736.97</td></tr><tr><td>50</td><td>0.890</td><td>3605.00</td></tr><tr><td>100</td><td>0.953</td><td>2237.43</td></tr></tbody></table><p>数据来自 Lucene JIRA LUCENE-9937 的基准（单一来源，2021）；<code>n_cands</code> 是 Lucene 对该参数的叫法，不是所有库都同名。可以看到，<code>ef</code> 从 10 提到 100，召回从约 0.60 升到 0.95，代价是 QPS 从约 7700 降到 2200。线上通常按召回 SLO 选 <code>ef</code>，再压测 p99 延迟，而不是盲目取大。</p><p>这里的“束搜索”与语言解码有两点不同：第一，搜索空间是图，扩展的是邻居而不是词表；第二，分数是距离而不是对数概率，没有长度惩罚，也不需要 EOS。但“每步保留 <code>ef</code> 个最优候选、用最差边界剪枝”的结构完全一致。</p></section><section><h2 id="42-树式召回阿里妈妈-tdm-的逐层束搜索">4.2 树式召回：阿里妈妈 TDM 的逐层束搜索<a class="anchor" href="#42-树式召回阿里妈妈-tdm-的逐层束搜索"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>TDM（Tree-based Deep Match）把商品组织成一棵树：叶子节点是商品，内部节点是粗粒度的商品集合。模型为每个用户打分 <code>P(节点|用户)</code>，检索时从根节点开始逐层向下，每层只保留得分最高的 <code>k</code> 个节点，扩展它们的子节点，直到到达叶子层，得到 <code>k</code> 个商品候选。这就是典型的<strong>逐层束搜索</strong>（layer-wise beam search），<code>k</code> 是每层的束宽。</p><p>TDM 能这样剪枝的前提是树满足<strong>最大堆性质</strong>：父节点的用户偏好不低于其任一子节点。训练时通过对每层做归一化来逼近这个性质。只要性质成立，最优叶子一定在最优父节点的子树里，逐层 top-k 就不会漏掉它；反之，如果模型打分破坏了最大堆性质，束搜索就可能整枝剪掉真正的好商品。因此 TDM 后续工作会联合学习树结构（JTM），而不是只用固定的层次聚类树。</p><p>论文给出的复杂度结论是：检索复杂度从随语料规模线性增长降为对数增长（TDM 论文，KDD 2018 / arXiv:1902.07565）。严格地说，每层要对 <code>k</code> 个节点的子节点打分，层数是 <code>O(log N)</code>，所以候选访问量是 <code>O(k log N)</code>；工程上常简称为 <code>O(log N)</code> 级别。论文自述的线上结果是：TDM 相比基线 CTR 提升 5.4%、RPM 提升 7.6%，联合树 JTM 进一步提升到 11.3% 和 12.9%（论文自述，2018）。</p></section><section><h2 id="43-生成式召回semantic-id-与约束解码">4.3 生成式召回：Semantic ID 与约束解码<a class="anchor" href="#43-生成式召回semantic-id-与约束解码"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>生成式召回把“从库里挑商品”变成“让模型生成商品的 ID”。TIGER（NeurIPS 2023，arXiv:2305.05065）先用 RQ-VAE 把商品内容量化成由多个码字组成的 Semantic ID，再用 Transformer 自回归地预测下一个商品的 ID。解码时使用 beam search；如果生成的组合不对应任何真实商品，论文的做法是增大 beam 并过滤非法 ID（论文正文，2023）。工程实现中更常见的增强是<strong>trie 约束</strong>：把全部合法 ID 建成前缀树，解码时只允许走存在的分支，从源头避免非法组合。TIGER 论文本身主要报告的是 beam 加非法 ID 过滤，trie 属于后续工程化扩展，两者不要混为一谈。</p><p>TIGER 论文自述在 Amazon Beauty 等数据集上，NDCG@5 相比 SASRec 最高提升约 29%，Recall@5 相比 S3-Rec 提升 17.3%（论文自述，2023；不同数据集差异较大）。</p><p>COBRA（NeurIPS 2025，arXiv:2503.02453）走得更远：它把稀疏 Semantic ID 和稠密向量结合，束搜索先产生 top-M 个 ID 及其 beam 分数，再用 ANN 找回每个 ID 关联的候选，最后用 <strong>BeamFusion</strong> 把 beam 分数与向量相似度融合排序。论文自述该方案部署在一个日活超过 2 亿的广告平台上；消融实验去掉 BeamFusion、退化为“top-1 稀疏 ID + 最近邻”后，Recall@50 到 Recall@800 相对下降 27.5%–36.1%，且召回 cutoff 越大，BeamFusion 的优势越明显（论文自述，2025）。这说明束搜索的价值不只在于“多留几条”，更在于它产生的多候选能与稠密检索互补。</p><p>2026 年的论文《Where Beam Search Loses Top-Ranked Items: First-Step Coverage in Generative Recommendation》（arXiv:2611.01072）进一步指出一个反直觉的瓶颈：在六个 TIGER 测试设置中，<strong>每一条被剪掉的精确 top-10 路径，都是在第一步解码时就丢掉的</strong>。既然错误主要发生在首步，就应该把 beam 预算前移，而不是平均分配到每一步。论文报告：在 Beam-50 的总预算不变时，首步加宽可以匹配 Beam-100 的有序 top-10；标称预算从 301 降到 151；Search Recall@10 提升 0.96–10.90 个百分点，解码延迟反而下降约 6.35%–6.39%，且不需要重训模型或修改 ID 与打分（论文自述，2026，单一来源）。这提示工程上一个很实际的优化：<strong>先诊断束搜索在哪一步丢候选，再决定把宽度加在哪里</strong>，而不是一味全局加宽。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>工作</th><th>年份与来源</th><th>束搜索的角色</th><th>关键结论</th></tr></thead><tbody><tr><td>TIGER</td><td>NeurIPS 2023</td><td>Semantic ID 自回归解码，beam 加非法 ID 过滤</td><td>生成式召回可行，NDCG@5 最高 +29%（论文自述）</td></tr><tr><td>COBRA</td><td>NeurIPS 2025</td><td>beam 产生 top-M ID，BeamFusion 融合稠密分数</td><td>去掉 BeamFusion 召回降 27.5%–36.1%（论文自述）</td></tr><tr><td>First-Step Coverage</td><td>arXiv 2026</td><td>诊断首步剪枝，预算前移</td><td>Recall@10 提升 0.96–10.90 点，延迟约 -6.4%（论文自述）</td></tr></tbody></table></section><section><h2 id="44-广告关键词query-改写trie-约束束搜索的工业主场">4.4 广告关键词/query 改写：trie 约束束搜索的工业主场<a class="anchor" href="#44-广告关键词query-改写trie-约束束搜索的工业主场"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>广告关键词生成是束搜索最“名正言顺”的搜广推场景：输入是用户 query 或商品信息，输出必须落在广告主已投放的关键词集合里，天然是一个闭集解码问题。</p><p>百度 2019 年的工作（arXiv:1902.00592）用端到端生成式检索直接由 query 生成关键词，绕过传统“改写加相关性判定”的两段式流程。因为目标关键词是闭集，他们在 beam search 中加入 <strong>trie 剪枝</strong>，只保留能构成合法关键词的前缀，并配合自归一化训练和动态 trie 剪枝降低推理成本。论文自述推理加速 20 倍以上，作为补充检索分支上线后，线上收入提升 10% 以上（论文自述，2019，单一来源）。</p><p>ECNLP 2021 的 G-KA（Generative Keyword Augmentation）面向冷启动广告计划做关键词扩充，使用宽度为 20 的束搜索加 trie 约束，线上广告曝光提升 5.3%（论文自述，2021，单一来源）。这里的 20 是一个很典型的“召回阶段束宽”：比翻译常用的 4–10 宽，因为候选空间是关键词组合，需要覆盖更多合法前缀；但又远小于穷举，保证延迟可控。</p><p>淘宝 2025 年的 MoBGM（arXiv:2506.03827）做电商搜索广告的 bidword 生成，论文明确使用 beam search，长度惩罚 2.0、最多生成 16 个新 token；线上 A/B 相比旧模型，广告曝光 +0.39%、CPC +1.72%、CPM +1.74%、广告收入 +2.13%（论文自述，2025）。有意思的是，他们也试过 trie 约束解码，但该变体在相关性、NDCG 指标上反而变差，最终默认没有采用。这说明<strong>约束不是越多越好</strong>：trie 能保证合法性，却可能把模型逼进高概率但不够相关的合法词，是否使用要用离线指标和线上 A/B 验证。</p><p>COLING 2025 Industry Track 的 OKG（arXiv:2412.03577）则代表了另一条路线：用 LLM Agent 加 RAG 做实时关键词决策，本身并不使用束搜索；把它放在这里是为了说明边界——当生成变成开放式、由 LLM 动态决策时，束搜索不再是核心解码器；但在“闭集、强约束、低延迟”的广告词生成里，它仍然是性价比很高的选择（OKG 论文，2025；此处为事实梳理，非效果对比）。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>工作</th><th>年份</th><th>场景</th><th>束搜索设置</th><th>报告效果（论文自述）</th></tr></thead><tbody><tr><td>百度生成式检索</td><td>2019</td><td>赞助搜索关键词生成</td><td>trie 约束 beam</td><td>加速 20 倍以上，收入 +10% 以上</td></tr><tr><td>G-KA</td><td>ECNLP 2021</td><td>冷启动关键词扩充</td><td>宽度 20 加 trie</td><td>曝光 +5.3%</td></tr><tr><td>MoBGM</td><td>2025</td><td>电商 bidword 生成</td><td>长度惩罚 2.0，最多 16 token</td><td>收入 +2.13%</td></tr><tr><td>OKG</td><td>COLING 2025</td><td>LLM Agent 关键词决策</td><td>不使用 beam</td><td>路线不同，不做同口径比较</td></tr></tbody></table></section></section>
+<section><h1 id="五工程约束宽度约束多样性与排序">五、工程约束：宽度、约束、多样性与排序<a class="anchor" href="#五工程约束宽度约束多样性与排序"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p>把束搜索落到线上，真正难的不是算法，而是预算分配。</p><p><strong>延迟预算</strong>。每步要打分 <code>w×|V|</code> 个候选，<code>w</code> 翻倍，解码算力大致翻倍；对 LLM 来说解码又受显存带宽限制，束宽还会乘以 KV cache。线上对话系统常见的束宽是 4–20（工程经验值；D2L 给翻译、ASR 的典型值是 4–10，G-KA 用 20），再宽就要重新算吞吐账。低延迟场景更常见的做法是“窄束加好的候选剪枝”，而不是“宽束加事后过滤”。</p><p><strong>trie 约束与动态剪枝</strong>。闭集任务应优先用前缀树把非法分支在打分前就砍掉，而不是生成完再过滤；百度 2019 的 20 倍加速很大一部分来自这里。动态剪枝则是按当前前缀的剩余预算、历史命中率或分数上界提前终止某些分支，适合候选空间大但有效前缀稀疏的场景。</p><p><strong>多样性</strong>。标准束搜索只按分数保留，容易产出十条几乎一样的候选。工程上有两类补救：一是 diverse beam search，把束分组并加组间惩罚；二是像 COBRA 的 BeamFusion 那样，把束分数与另一路召回分数融合，用不同信号打破同质化。多样性通常要以少量相关性为代价，需要按业务目标调权重。</p><p><strong>束分数不等于最终排序，也不等于 eCPM</strong>。束搜索只回答“哪些候选值得进入下一阶段”，它的分数是模型内部的累积对数概率，和点击率、转化率、出价、预算节奏都不是一个量纲。把 beam 分数直接当排序分，或者用它决定广告 auction 的胜出者，都是错误的。正确做法是：召回阶段用束搜索保召回，排序阶段用独立的 CTR/CVR 模型，auction 阶段用 <code>eCPM = bid × pCTR × pCVR</code> 之类的机制，并叠加频控、多样性、体验等业务规则。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>约束</th><th>常用手段</th><th>代价与风险</th></tr></thead><tbody><tr><td>延迟</td><td>窄束、提前终止、动态剪枝</td><td>召回下降，可能剪掉长尾好候选</td></tr><tr><td>合法性</td><td>trie 约束、闭集词表</td><td>约束过强会伤害相关性（MoBGM 反例）</td></tr><tr><td>多样性</td><td>diverse beam、分数融合</td><td>相关性略降，权重难调</td></tr><tr><td>成本</td><td>首步预算前移、共享前缀 KV cache</td><td>实现复杂，需按模型结构定制</td></tr></tbody></table></section>
+<section><h1 id="六不用在哪排序打分与竞价拍卖">六、不用在哪：排序打分与竞价拍卖<a class="anchor" href="#六不用在哪排序打分与竞价拍卖"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p><strong>排序打分</strong>是对一个已经确定的候选集合做比较，输入是“用户特征加候选特征”，输出是每个候选的分数。它没有“前缀逐步扩展”的结构，束搜索在这里没有用武之地；把排序列表当成序列去 beam，只会人为引入顺序假设，既慢又没有收益。排序阶段真正需要的是更强的特征交叉、校准和业务规则，而不是搜索算法。</p><p><strong>竞价拍卖</strong>更不适合。拍卖要解决的是机制设计问题：谁出价、怎么计费、是否 truthful、预算怎么 pacing、如何防止策略性出价。束搜索的分数是模型似然，既不代表广告主价值，也不满足激励相容；用它来选赢家，可能选出“模型觉得合理但出价低、预算已耗尽”的广告，破坏平台收入和广告主体验。拍卖阶段的正确工具是 GSP/VCG 等机制、eCPM 排序、预算平滑和频控，束搜索不应出现在这条链路上。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>场景</th><th>是否适合束搜索</th><th>原因</th></tr></thead><tbody><tr><td>翻译、ASR、OCR</td><td>适合</td><td>有参考输出，闭集或强约束，似然与准确率相关</td></tr><tr><td>向量召回</td><td>适合（HNSW Layer 0）</td><td>图搜索需要保留 ef 个候选并剪枝</td></tr><tr><td>树式、生成式召回</td><td>适合</td><td>逐层或逐 token 的候选生成</td></tr><tr><td>广告关键词改写</td><td>适合</td><td>闭集、trie 约束、低延迟</td></tr><tr><td>开放聊天</td><td>不适合</td><td>需要多样性，似然最大化导致无聊文本</td></tr><tr><td>排序打分</td><td>不适合</td><td>输入是固定候选集，无序列结构</td></tr><tr><td>竞价拍卖</td><td>不适合</td><td>需要机制设计，束分数与 eCPM 无关</td></tr></tbody></table></section>
+<section><h1 id="七总结与选型建议">七、总结与选型建议<a class="anchor" href="#七总结与选型建议"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p>束搜索不是“更高级的解码器”，而是一种<strong>在组合爆炸下分配搜索预算的策略</strong>。它的全部威力来自两个动作：扩展（用整个词表、邻居或子节点生成候选）和剪枝（只保留 <code>w</code> 条）。宽度放在哪、约束加多强、分数怎么归一化，决定了它在具体业务里的成败。</p><p>给出一个简单的选型顺序：</p><ol>
+<li><strong>先问输出空间</strong>：有标准答案或闭集约束（翻译、ASR、OCR、关键词改写、Semantic ID 召回）时，优先束搜索，宽度从 4–20 起调，配合长度惩罚和 trie。</li>
+<li><strong>再问多样性</strong>：开放式聊天、创作、头脑风暴，用采样（temperature/top-p），不要用束搜索。</li>
+<li><strong>再问搜索结构</strong>：向量召回调 <code>efSearch</code>，树召回调每层 top-k，生成式召回调每步 beam；三者都是同一旋钮的不同名字。</li>
+<li><strong>最后问预算</strong>：如果候选总在首步丢失，就把预算前移到首步（arXiv:2611.01072 的结论）；如果延迟吃紧，就窄束加约束剪枝，而不是全局加宽。</li>
+<li><strong>永远分开排序与竞价</strong>：束搜索只负责“生成候选”，排序用 CTR/CVR 模型，auction 用 eCPM 与机制设计。</li>
+</ol><p>一句话：<strong>Beam Search 是召回阶段的搜索骨架，不是聊天解码的默认答案，更不是排序和竞价的打分器。</strong> 用对了地方，它用 <code>w</code> 倍的算力换来接近全局的候选质量；用错了地方，它只会稳定地生成无聊文本，或者把广告 auction 变成一场没有机制保障的排序。</p></section>
+<section><h1 id="参考链接">参考链接<a class="anchor" href="#参考链接"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><ul>
+<li><a href="https://zh.d2l.ai/chapter_recurrent-neural-networks/decoding.html">Dive into Deep Learning：束搜索</a></li>
+<li><a href="https://huggingface.co/docs/transformers/v5.2.0/generation_strategies.md">Hugging Face Transformers v5.2.0：Generation strategies</a></li>
+<li><a href="https://bbs.huaweicloud.com/blogs/486410">华为云：HNSW 分层图索引原理</a></li>
+<li><a href="https://issues.apache.org/jira/browse/LUCENE-9937">Lucene JIRA LUCENE-9937：HNSW 基准</a></li>
+<li><a href="https://www.infoq.cn/article/gu*7DMLd9oUgFLQ9JE4m">InfoQ：阿里妈妈 TDM 解读</a></li>
+<li><a href="https://arxiv.org/html/1902.07565v2">TDM 论文（arXiv:1902.07565）</a></li>
+<li><a href="https://arxiv.org/abs/2305.05065">TIGER：Recommender Systems with Generative Retrieval（NeurIPS 2023）</a></li>
+<li><a href="https://arxiv.org/html/2503.02453">COBRA：Sparse Meets Dense（NeurIPS 2025）</a></li>
+<li><a href="https://arxiv.org/abs/2611.01072">Where Beam Search Loses Top-Ranked Items（arXiv:2611.01072，2026）</a></li>
+<li><a href="https://arxiv.org/abs/1902.00592">百度：An end-to-end Generative Retrieval Method for Sponsored Search Engine（arXiv:1902.00592，2019）</a></li>
+<li><a href="https://aclanthology.org/2021.ecnlp-1.5.pdf">G-KA：Keyword Augmentation via Generative Methods（ECNLP 2021）</a></li>
+<li><a href="https://aclanthology.org/2025.coling-industry.10.pdf">OKG：On-the-Fly Keyword Generation in Sponsored Search Advertising（COLING 2025 Industry）</a></li>
+<li><a href="https://ar5iv.labs.arxiv.org/html/2506.03827">MoBGM：Multi-objective Aligned Bidword Generation Model（arXiv:2506.03827，2025）</a></li>
+<li><a href="https://arxiv.org/abs/1904.09751">Holtzman et al.：The Curious Case of Neural Text Degeneration（arXiv:1904.09751，2019）</a></li>
+</ul></section>  </div> <script type="module">document.addEventListener("click",function(s){const t=s.target;if(t&&t.classList.contains("copy-btn")){const c=t.closest("pre")?.querySelector("code"),i=Array.from(c?.querySelectorAll(".code:not(summary *)")??[]).map(e=>e.textContent).map(e=>e===`
+`?"":e).join(`
+`);navigator.clipboard.writeText(i);const o=t.getAttribute("data-timeout-id");o&&clearTimeout(parseInt(o)),t.classList.add("success");const n=setTimeout(()=>{t.classList.remove("success")},1e3);t.setAttribute("data-timeout-id",n.toString())}});</script> <div class="relative transition overflow-hidden bg-[var(--license-block-bg)] py-5 px-6 mb-6 rounded-xl license-container onload-animation"> <div class="transition font-bold text-black/75 dark:text-white/75"> Beam Search 束搜索：从序列解码到搜广推候选生成 </div> <a href="https://phantom9999.github.io/posts/inference/beam-search/" class="link text-[var(--primary)]"> https://phantom9999.github.io/posts/inference/beam-search/ </a> <div class="flex gap-6 mt-2"> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">作者</div> <div class="transition text-black/75 dark:text-white/75 line-clamp-2">phantom9999</div> </div> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">发布于</div> <div class="transition text-black/75 dark:text-white/75 line-clamp-2">2026-12-06</div> </div> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">许可协议</div> <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" class="link text-[var(--primary)] line-clamp-2">CC BY-NC-SA 4.0</a> </div> </div> <svg width="0.97em" height="1em" class="transition text-[15rem] absolute pointer-events-none right-6 top-1/2 -translate-y-1/2 text-black/5 dark:text-white/5" data-icon="fa6-brands:creative-commons">   <symbol id="ai:fa6-brands:creative-commons" viewBox="0 0 496 512"><path fill="currentColor" d="m245.83 214.87l-33.22 17.28c-9.43-19.58-25.24-19.93-27.46-19.93c-22.13 0-33.22 14.61-33.22 43.84c0 23.57 9.21 43.84 33.22 43.84c14.47 0 24.65-7.09 30.57-21.26l30.55 15.5c-6.17 11.51-25.69 38.98-65.1 38.98c-22.6 0-73.96-10.32-73.96-77.05c0-58.69 43-77.06 72.63-77.06c30.72-.01 52.7 11.95 65.99 35.86m143.05 0l-32.78 17.28c-9.5-19.77-25.72-19.93-27.9-19.93c-22.14 0-33.22 14.61-33.22 43.84c0 23.55 9.23 43.84 33.22 43.84c14.45 0 24.65-7.09 30.54-21.26l31 15.5c-2.1 3.75-21.39 38.98-65.09 38.98c-22.69 0-73.96-9.87-73.96-77.05c0-58.67 42.97-77.06 72.63-77.06c30.71-.01 52.58 11.95 65.56 35.86M247.56 8.05C104.74 8.05 0 123.11 0 256.05c0 138.49 113.6 248 247.56 248c129.93 0 248.44-100.87 248.44-248c0-137.87-106.62-248-248.44-248m.87 450.81c-112.54 0-203.7-93.04-203.7-202.81c0-105.42 85.43-203.27 203.72-203.27c112.53 0 202.82 89.46 202.82 203.26c-.01 121.69-99.68 202.82-202.84 202.82"/></symbol><use href="#ai:fa6-brands:creative-commons"></use>  </svg> </div> </div> </div> <div class="flex flex-col md:flex-row justify-between mb-4 gap-4 overflow-hidden w-full"> <a href="#" class="w-full font-bold overflow-hidden active:scale-95 pointer-events-none">  </a> <a href="/posts/tools/clash-verge-antigravity-proxy/" class="w-full font-bold overflow-hidden active:scale-95"> <div class="btn-card rounded-2xl w-full h-[3.75rem] max-w-full px-4 flex items-center !justify-end gap-4"> <div class="overflow-hidden transition overflow-ellipsis whitespace-nowrap max-w-[calc(100%_-_3rem)] text-black/75 dark:text-white/75"> Clash Verge 中将谷歌反重力（Antigravity）流量分流到 ChatGPT 分组 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="text-[2rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg> </div> </a> </div>  <div class="footer col-span-2 onload-animation hidden lg:block"> <!--<div class="border-t border-[var(&#45;&#45;primary)] mx-16 border-dashed py-8 max-w-[var(&#45;&#45;page-width)] flex flex-col items-center justify-center px-6">--><div class="transition border-t border-black/10 dark:border-white/15 my-10 border-dashed mx-32"></div> <!--<div class="transition bg-[oklch(92%_0.01_var(&#45;&#45;hue))] dark:bg-black rounded-2xl py-8 mt-4 mb-8 flex flex-col items-center justify-center px-6">--> <div class="transition border-dashed border-[oklch(85%_0.01_var(--hue))] dark:border-white/15 rounded-2xl mb-12 flex flex-col items-center justify-center px-6"> <div class="transition text-50 text-sm text-center">
+&copy; <span id="copyright-year">2026</span> phantom9999. All Rights Reserved. /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/rss.xml">RSS</a> /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/sitemap-index.xml">Sitemap</a><br>
+Powered by
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://astro.build">Astro</a> &
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://github.com/saicaca/fuwari">Fuwari</a> </div> </div> </div> </div> </main> <div class="footer col-span-2 onload-animation block lg:hidden"> <!--<div class="border-t border-[var(&#45;&#45;primary)] mx-16 border-dashed py-8 max-w-[var(&#45;&#45;page-width)] flex flex-col items-center justify-center px-6">--><div class="transition border-t border-black/10 dark:border-white/15 my-10 border-dashed mx-32"></div> <!--<div class="transition bg-[oklch(92%_0.01_var(&#45;&#45;hue))] dark:bg-black rounded-2xl py-8 mt-4 mb-8 flex flex-col items-center justify-center px-6">--> <div class="transition border-dashed border-[oklch(85%_0.01_var(--hue))] dark:border-white/15 rounded-2xl mb-12 flex flex-col items-center justify-center px-6"> <div class="transition text-50 text-sm text-center">
+&copy; <span id="copyright-year">2026</span> phantom9999. All Rights Reserved. /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/rss.xml">RSS</a> /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/sitemap-index.xml">Sitemap</a><br>
+Powered by
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://astro.build">Astro</a> &
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://github.com/saicaca/fuwari">Fuwari</a> </div> </div> </div> </div> <!-- There can't be a filter on parent element, or it will break `fixed` --><div class="back-to-top-wrapper hidden lg:block" data-astro-cid-eymb5ayk> <div id="back-to-top-btn" class="back-to-top-btn hide flex items-center rounded-2xl overflow-hidden transition" onclick="backToTop()" data-astro-cid-eymb5ayk> <button aria-label="Back to Top" class="btn-card h-[3.75rem] w-[3.75rem]" data-astro-cid-eymb5ayk> <svg width="1em" height="1em" class="mx-auto" data-astro-cid-eymb5ayk="true" data-icon="material-symbols:keyboard-arrow-up-rounded">   <symbol id="ai:material-symbols:keyboard-arrow-up-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="m12 10.8l-3.9 3.9q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7l4.6-4.6q.3-.3.7-.3t.7.3l4.6 4.6q.275.275.275.7t-.275.7t-.7.275t-.7-.275z"/></symbol><use href="#ai:material-symbols:keyboard-arrow-up-rounded"></use>  </svg> </button> </div> </div>  <script>
+function backToTop() {
+    window.scroll({ top: 0, behavior: 'smooth' });
+}
+</script> </div> </div>  <div class="absolute w-full z-0 hidden 2xl:block"> <div class="relative max-w-[var(--page-width)] mx-auto"> <!-- TOC component --> <div id="toc-wrapper" class="hidden lg:block transition absolute top-0 -right-[var(--toc-width)] w-[var(--toc-width)] items-center"> <div id="toc-inner-wrapper" class="fixed top-14 w-[var(--toc-width)] h-[calc(100vh_-_20rem)] overflow-y-scroll overflow-x-hidden hide-scrollbar"> <div id="toc" class="w-full h-full transition-swup-fade "> <div class="h-8 w-full"></div> <table-of-contents class="group"><a href="#结论先行" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">1</div><div class="transition text-sm text-50">结论先行</div></a><a href="#一概念在贪心与穷举之间取一个束" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">2</div><div class="transition text-sm text-50">一、概念：在贪心与穷举之间取一个束</div></a><a href="#11-序列解码要解决什么" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">1.1 序列解码要解决什么</div></a><a href="#12-与贪心采样穷举的对比" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">1.2 与贪心、采样、穷举的对比</div></a><a href="#二手算一遍w2三步五个-token" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">3</div><div class="transition text-sm text-50">二、手算一遍：w=2、三步、五个 token</div></a><a href="#21-第一步从空前缀扩展-5-个候选" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">2.1 第一步：从空前缀扩展 5 个候选</div></a><a href="#22-第二步2510-个候选剪到-2-条" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">2.2 第二步：2×5=10 个候选，剪到 2 条</div></a><a href="#23-第三步两条前缀再扩展遇到-eos" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">2.3 第三步：两条前缀再扩展，遇到 EOS</div></a><a href="#24-w1-退化为贪心" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">2.4 w=1 退化为贪心</div></a><a href="#25-长度惩罚别让短序列占便宜" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">2.5 长度惩罚：别让短序列占便宜</div></a><a href="#三为什么聊天模型默认不用-beam-search" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">4</div><div class="transition text-sm text-50">三、为什么聊天模型默认不用 Beam Search</div></a><a href="#31-似然最大化会生成无聊文本" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.1 似然最大化会生成“无聊文本”</div></a><a href="#32-确定性与产品体验" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.2 确定性与产品体验</div></a><a href="#33-kv-cache-与连续批处理的成本" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.3 KV cache 与连续批处理的成本</div></a><a href="#34-任务匹配有标准答案才值得搜" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.4 任务匹配：有标准答案才值得搜</div></a><a href="#四搜广推里的-beam-search候选生成的主力骨架" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">5</div><div class="transition text-sm text-50">四、搜广推里的 Beam Search：候选生成的主力骨架</div></a><a href="#41-向量召回hnsw-的-layer-0-就是束搜索" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.1 向量召回：HNSW 的 Layer 0 就是束搜索</div></a><a href="#42-树式召回阿里妈妈-tdm-的逐层束搜索" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.2 树式召回：阿里妈妈 TDM 的逐层束搜索</div></a><a href="#43-生成式召回semantic-id-与约束解码" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.3 生成式召回：Semantic ID 与约束解码</div></a><a href="#44-广告关键词query-改写trie-约束束搜索的工业主场" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.4 广告关键词/query 改写：trie 约束束搜索的工业主场</div></a><a href="#五工程约束宽度约束多样性与排序" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">6</div><div class="transition text-sm text-50">五、工程约束：宽度、约束、多样性与排序</div></a><a href="#六不用在哪排序打分与竞价拍卖" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">7</div><div class="transition text-sm text-50">六、不用在哪：排序打分与竞价拍卖</div></a><a href="#七总结与选型建议" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">8</div><div class="transition text-sm text-50">七、总结与选型建议</div></a><a href="#参考链接" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">9</div><div class="transition text-sm text-50">参考链接</div></a><div id="active-indicator" style="opacity: 0" class="-z-10 absolute bg-[var(--toc-btn-hover)] left-0 right-0 rounded-xl transition-all group-hover:bg-transparent border-2 border-[var(--toc-btn-hover)] group-hover:border-[var(--toc-btn-active)] border-dashed"></div></table-of-contents><script type="module">class l extends HTMLElement{tocEl=null;visibleClass="visible";observer;anchorNavTarget=null;headingIdxMap=new Map;headings=[];sections=[];tocEntries=[];active=[];activeIndicator=null;constructor(){super(),this.observer=new IntersectionObserver(this.markVisibleSection,{threshold:0})}markVisibleSection=t=>{t.forEach(e=>{const i=e.target.children[0]?.getAttribute("id"),s=i?this.headingIdxMap.get(i):void 0;s!=null&&(this.active[s]=e.isIntersecting),e.isIntersecting&&this.anchorNavTarget==e.target.firstChild&&(this.anchorNavTarget=null)}),this.active.includes(!0)||this.fallback(),this.update()};toggleActiveHeading=()=>{let t=this.active.length-1,e=this.active.length-1,i=-1;for(;t>=0&&!this.active[t];)this.tocEntries[t].classList.remove(this.visibleClass),t--;for(;t>=0&&this.active[t];)this.tocEntries[t].classList.add(this.visibleClass),e=Math.min(e,t),i=Math.max(i,t),t--;for(;t>=0;)this.tocEntries[t].classList.remove(this.visibleClass),t--;if(e>i)this.activeIndicator?.setAttribute("style","opacity: 0");else{let s=this.tocEl?.getBoundingClientRect().top||0,n=this.tocEl?.scrollTop||0,o=this.tocEntries[e].getBoundingClientRect().top-s+n,c=this.tocEntries[i].getBoundingClientRect().bottom-s+n;this.activeIndicator?.setAttribute("style",`top: ${o}px; height: ${c-o}px`)}};scrollToActiveHeading=()=>{if(this.anchorNavTarget||!this.tocEl)return;const t=document.querySelectorAll(`#toc .${this.visibleClass}`);if(!t.length)return;const e=t[0],i=t[t.length-1],s=this.tocEl.clientHeight;let n;i.getBoundingClientRect().bottom-e.getBoundingClientRect().top<.9*s?n=e.offsetTop-32:n=i.offsetTop-s*.8,this.tocEl.scrollTo({top:n,left:0,behavior:"smooth"})};update=()=>{requestAnimationFrame(()=>{this.toggleActiveHeading(),this.scrollToActiveHeading()})};fallback=()=>{if(this.sections.length)for(let t=0;t<this.sections.length;t++){let e=this.sections[t].getBoundingClientRect().top,i=this.sections[t].getBoundingClientRect().bottom;if(this.isInRange(e,0,window.innerHeight)||this.isInRange(i,0,window.innerHeight)||e<0&&i>window.innerHeight)this.markActiveHeading(t);else if(e>window.innerHeight)break}};markActiveHeading=t=>{this.active[t]=!0};handleAnchorClick=t=>{const e=t.composedPath().find(i=>i instanceof HTMLAnchorElement);if(e){const i=decodeURIComponent(e.hash?.substring(1)),s=this.headingIdxMap.get(i);s!==void 0?this.anchorNavTarget=this.headings[s]:this.anchorNavTarget=null}};isInRange(t,e,i){return e<t&&t<i}connectedCallback(){const t=document.querySelector(".prose");t?t.addEventListener("animationend",()=>{this.init()},{once:!0}):console.debug("Animation element not found")}init(){if(this.tocEl=document.getElementById("toc-inner-wrapper"),!!this.tocEl&&(this.tocEl.addEventListener("click",this.handleAnchorClick,{capture:!0}),this.activeIndicator=document.getElementById("active-indicator"),this.tocEntries=Array.from(document.querySelectorAll("#toc a[href^='#']")),this.tocEntries.length!==0)){this.sections=new Array(this.tocEntries.length),this.headings=new Array(this.tocEntries.length);for(let t=0;t<this.tocEntries.length;t++){const e=decodeURIComponent(this.tocEntries[t].hash?.substring(1)),i=document.getElementById(e),s=i?.parentElement;i instanceof HTMLElement&&s instanceof HTMLElement&&(this.headings[t]=i,this.sections[t]=s,this.headingIdxMap.set(e,t))}this.active=new Array(this.tocEntries.length).fill(!1),this.sections.forEach(t=>this.observer.observe(t)),this.fallback(),this.update()}}disconnectedCallback(){this.sections.forEach(t=>this.observer.unobserve(t)),this.observer.disconnect(),this.tocEl?.removeEventListener("click",this.handleAnchorClick)}}customElements.get("table-of-contents")||customElements.define("table-of-contents",l);</script> <div class="h-8 w-full"></div> </div> </div> </div> <!-- #toc needs to exist for Swup to work normally -->  </div> </div>  <script data-swup-ignore-script>
+(function () {
+	if (window.__live2dLoaded || document.getElementById("live2d-widget")) return;
+	window.__live2dLoaded = true;
+
+	var script = document.createElement("script");
+	script.src = "https://cdn.jsdelivr.net/npm/live2d-widget@3.1.4/lib/L2Dwidget.min.js";
+	script.async = true;
+	script.onload = function () {
+		if (window.L2Dwidget && !document.getElementById("live2d-widget")) {
+			window.L2Dwidget.init({
+				model: {
+					jsonPath: "https://cdn.jsdelivr.net/npm/live2d-widget-model-haruto@1.0.5/assets/haruto.model.json",
+				},
+				display: {
+					position: "right",
+					width: 150,
+					height: 300,
+				},
+				mobile: {
+					show: true,
+				},
+				react: {
+					opacity: 0.85,
+				},
+			});
+		}
+	};
+	document.body.appendChild(script);
+})();
+</script> <!-- increase the page height during page transition to prevent the scrolling animation from jumping --> <div id="page-height-extend" class="hidden h-[300vh]" data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"></div>  <script type="module" src="/_astro/Layout.astro_astro_type_script_index_0_lang.DAHrxWCB.js"></script> <script type="module" src="/_astro/Layout.astro_astro_type_script_index_1_lang.MU99O3qn.js"></script></body></html>
