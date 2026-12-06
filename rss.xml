@@ -1,4 +1,723 @@
-<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>phantom9999的博客</title><description>phantom9999的个人博客</description><link>https://phantom9999.github.io/</link><language>zh_CN</language><item><title>Beam Search 束搜索：从序列解码到搜广推候选生成</title><link>https://phantom9999.github.io/posts/inference/beam-search/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/inference/beam-search/</guid><description>从序列解码的基本原理出发，用手算示例拆解 Beam Search 的扩展、剪枝与长度惩罚，再落到 HNSW、TDM、TIGER/COBRA 和广告关键词生成等搜广推场景，说明它为什么适合候选生成而不适合聊天、排序与竞价。</description><pubDate>Sun, 06 Dec 2026 10:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;结论先行&lt;/h1&gt;
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>phantom9999的博客</title><description>phantom9999的个人博客</description><link>https://phantom9999.github.io/</link><language>zh_CN</language><item><title>C++ 日志系统调研：glog、Boost.Log、spdlog 与新一代异步方案</title><link>https://phantom9999.github.io/posts/cpp-devel/cpp-logging-survey/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/cpp-devel/cpp-logging-survey/</guid><description>横向梳理 glog、g3log、Boost.Log、log4cxx/log4cplus、spdlog、quill、Abseil Logging 等 C++ 日志库的设计、用法、优缺点与选型建议。</description><pubDate>Sun, 06 Dec 2026 21:01:58 GMT</pubDate><content:encoded>&lt;h1&gt;为什么日志选型值得单独讨论&lt;/h1&gt;
+&lt;p&gt;C++ 标准库至今没有统一的日志设施。&lt;code&gt;std::print&lt;/code&gt; 和 &lt;code&gt;std::format&lt;/code&gt; 解决了&quot;怎么格式化&quot;，但级别、分流、轮转、崩溃处理、异步队列这些工程问题仍然要交给第三方库。&lt;/p&gt;
+&lt;p&gt;于是 C++ 世界形成了一条很长的光谱：一头是 glog 这种&quot;宏 + 级别 + 文件&quot;的极简派，另一头是 Boost.Log 这种带属性系统和过滤管道的&quot;日志框架&quot;；中间还有 log4j 系（log4cxx、log4cpp、log4cplus）的配置驱动派，以及 spdlog、quill 这类现代高性能派。&lt;/p&gt;
+&lt;p&gt;这些库的 API 差异其实不难学，真正影响长期维护的是几个设计取舍：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;日志调用在热路径上的开销；&lt;/li&gt;
+&lt;li&gt;异步之后，崩溃时还能不能保住最后几条日志；&lt;/li&gt;
+&lt;li&gt;轮转、归档、磁盘满保护是否内建；&lt;/li&gt;
+&lt;li&gt;配置是写在代码里，还是交给运维改配置文件；&lt;/li&gt;
+&lt;li&gt;依赖有多重，编译和链接有多麻烦；&lt;/li&gt;
+&lt;li&gt;上游是否还在维护。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;本文按&quot;设计维度 → 各库介绍 → 横向对比 → 性能 → 选型 → 实践清单&quot;展开。代码示例只保留最小可运行片段，重点放在取舍上。&lt;/p&gt;
+&lt;h1&gt;先厘清几个设计维度&lt;/h1&gt;
+&lt;h2&gt;同步与异步&lt;/h2&gt;
+&lt;p&gt;同步日志的调用链很直接：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+    A[LOG 调用] --&amp;gt; B{级别/模块过滤}
+    B --&amp;gt;|不通过| Z[立即返回]
+    B --&amp;gt;|通过| C[格式化]
+    C --&amp;gt; D[加锁写入 FILE/sink]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;异步日志把格式化与 I/O 挪到后台线程：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+    A[LOG 调用] --&amp;gt; B{过滤}
+    B --&amp;gt;|不通过| Z[立即返回]
+    B --&amp;gt;|通过| C[参数序列化入队]
+    C --&amp;gt; D[(每线程队列)]
+    D --&amp;gt; E[后台线程]
+    E --&amp;gt; F[格式化]
+    F --&amp;gt; G[写文件/网络/系统日志]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;异步把&quot;前端延迟&quot;和&quot;后端吞吐&quot;拆开了。前端只做参数捕获和入队，通常能压到几十纳秒；后端负责格式化与 I/O，可以慢慢写。代价是三个必须明确的问题：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;队列满了怎么办？&lt;/strong&gt; 阻塞业务线程（反压）、丢弃新日志、覆盖旧日志，三种策略对应完全不同的可用性语义。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;崩溃时队列里的日志怎么办？&lt;/strong&gt; 进程直接崩掉，后台线程来不及落盘，最后几条往往正是最关键的。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;日志顺序还严格吗？&lt;/strong&gt; 多线程入队后，后台按时间戳合并，通常&quot;近似有序&quot;，但不再是严格的调用顺序。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2&gt;格式化设施&lt;/h2&gt;
+&lt;p&gt;C++ 日志库的格式化大致经历了四代：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;方式&lt;/th&gt;
+&lt;th&gt;代表&lt;/th&gt;
+&lt;th&gt;特点&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;printf 风格&lt;/td&gt;
+&lt;td&gt;log4cpp、g3log &lt;code&gt;LOGF&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;快、简单，类型不安全&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;iostream 风格&lt;/td&gt;
+&lt;td&gt;glog、Boost.Log、log4cxx&lt;/td&gt;
+&lt;td&gt;类型安全，但代码噪音大、格式化开销高&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;fmt 风格&lt;/td&gt;
+&lt;td&gt;spdlog、quill&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;{}&lt;/code&gt; 占位符，类型安全且快，支持编译期检查&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;编译期编码&lt;/td&gt;
+&lt;td&gt;NanoLog&lt;/td&gt;
+&lt;td&gt;把格式串和参数编码成二进制，离线解码，极致低延迟&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;格式化不是小事。同步日志里，它经常是仅次于 I/O 的第二大开销；异步日志里，它决定了后端线程能不能跟上生产速度。&lt;/p&gt;
+&lt;h2&gt;配置与扩展模型&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;代码优先&lt;/strong&gt;：glog 通过全局 flag 和代码控制，spdlog 通过 logger/sink 对象控制。简单直接，但改行为要重新编译或改启动参数。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;配置驱动&lt;/strong&gt;：log4j 系用 properties/XML 描述 logger 层次、appender、layout。运维可以不碰代码调整日志路径和级别，代价是配置模型本身很重。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;流水线模型&lt;/strong&gt;：Boost.Log 把日志记录抽象成&quot;属性集合&quot;，依次经过 source、filter、formatter、sink。最灵活，也最复杂。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;级别、过滤与采样&lt;/h2&gt;
+&lt;p&gt;级别本身不复杂，难的是&lt;strong&gt;按模块动态调整&lt;/strong&gt;。glog 的 &lt;code&gt;--vmodule=net=2,db=1&lt;/code&gt;、Abseil 的 &lt;code&gt;--vmodule&lt;/code&gt;、spdlog 的 &lt;code&gt;set_level&lt;/code&gt; 都是这个思路。&lt;/p&gt;
+&lt;p&gt;再往上还有采样（&lt;code&gt;LOG_EVERY_N&lt;/code&gt;、每秒限流）和结构化字段（request_id、trace_id）。日志量大到一定程度后，&quot;少打日志但打得准&quot;比&quot;换个更快的库&quot;更有效。&lt;/p&gt;
+&lt;h2&gt;轮转、归档与磁盘保护&lt;/h2&gt;
+&lt;p&gt;生产环境至少要考虑：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;按大小还是按时间切分；&lt;/li&gt;
+&lt;li&gt;保留多少份、总占用多少空间；&lt;/li&gt;
+&lt;li&gt;是否需要压缩归档；&lt;/li&gt;
+&lt;li&gt;磁盘写满时是停止日志还是丢日志；&lt;/li&gt;
+&lt;li&gt;多个进程是否会写同一个文件。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;glog 只按级别分文件，新版本有简单的按大小切分；log4j 系和 Boost.Log 有完整的 Rolling/Daily 模型；spdlog 提供 rotating/daily/hourly sink，但归档和总配额要自己补。&lt;/p&gt;
+&lt;h2&gt;崩溃语义&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;LOG(FATAL)&lt;/code&gt; 之后是否 &lt;code&gt;abort&lt;/code&gt;、&lt;code&gt;CHECK&lt;/code&gt; 失败如何处理、收到 &lt;code&gt;SIGSEGV&lt;/code&gt; 时能不能打印栈，这些是日志库&quot;可靠性&quot;的一部分。同步库天然更容易保住最后一条日志；异步库需要额外的崩溃处理路径，而且信号处理器里能做的事非常有限（async-signal-safe）。&lt;/p&gt;
+&lt;h1&gt;各方案逐个看&lt;/h1&gt;
+&lt;h2&gt;glog：Google 风格的&quot;够用就好&quot;&lt;/h2&gt;
+&lt;p&gt;glog 是 Google 开源的 C++ 日志库，长期是很多基础设施项目的默认选择。它的设计非常克制：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;四个级别：&lt;code&gt;INFO&lt;/code&gt;、&lt;code&gt;WARNING&lt;/code&gt;、&lt;code&gt;ERROR&lt;/code&gt;、&lt;code&gt;FATAL&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;一组宏：&lt;code&gt;LOG&lt;/code&gt;、&lt;code&gt;LOG_IF&lt;/code&gt;、&lt;code&gt;LOG_EVERY_N&lt;/code&gt;、&lt;code&gt;LOG_FIRST_N&lt;/code&gt;、&lt;code&gt;PLOG&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;断言宏：&lt;code&gt;CHECK&lt;/code&gt;、&lt;code&gt;DCHECK&lt;/code&gt; 及比较版本；&lt;/li&gt;
+&lt;li&gt;细粒度日志：&lt;code&gt;VLOG(n)&lt;/code&gt; 配合 &lt;code&gt;--v&lt;/code&gt;、&lt;code&gt;--vmodule&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;崩溃处理：&lt;code&gt;google::InstallFailureSignalHandler()&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;日志文件按 &lt;code&gt;&amp;lt;program&amp;gt;.&amp;lt;host&amp;gt;.&amp;lt;user&amp;gt;.log.&amp;lt;severity&amp;gt;...&lt;/code&gt; 命名，并为每个级别维护一个指向最新文件的 symlink。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;#include &amp;lt;glog/logging.h&amp;gt;
+#include &amp;lt;unistd.h&amp;gt;
+
+int main(int argc, char** argv) {
+    google::InitGoogleLogging(argv[0]);
+    google::InstallFailureSignalHandler();
+
+    FLAGS_log_dir = &quot;./logs&quot;;
+    FLAGS_minloglevel = google::GLOG_INFO;
+    FLAGS_logbufsecs = 5;  // 最多缓冲 5 秒
+
+    LOG(INFO) &amp;lt;&amp;lt; &quot;server started, pid=&quot; &amp;lt;&amp;lt; getpid();
+    LOG_IF(WARNING, workers &amp;gt; 64) &amp;lt;&amp;lt; &quot;worker count too large: &quot; &amp;lt;&amp;lt; workers;
+    LOG_EVERY_N(INFO, 1000) &amp;lt;&amp;lt; &quot;processed &quot; &amp;lt;&amp;lt; google::COUNTER &amp;lt;&amp;lt; &quot; requests&quot;;
+    VLOG(2) &amp;lt;&amp;lt; &quot;detailed state: &quot; &amp;lt;&amp;lt; state;
+
+    CHECK_NE(ptr, nullptr) &amp;lt;&amp;lt; &quot;ptr must not be null&quot;;
+    PLOG(ERROR) &amp;lt;&amp;lt; &quot;open failed&quot;;
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;glog 的写路径是同步的：每个日志目的地一把锁，格式化后写入 &lt;code&gt;FILE*&lt;/code&gt;。它并不是&quot;每条都 fsync&quot;，而是利用 &lt;code&gt;FILE*&lt;/code&gt; 缓冲，并由 &lt;code&gt;--logbuflevel&lt;/code&gt; / &lt;code&gt;--logbufsecs&lt;/code&gt; 控制何时 flush；&lt;code&gt;FATAL&lt;/code&gt; 会强制 flush 后 &lt;code&gt;abort&lt;/code&gt;。较新版本还提供 &lt;code&gt;--max_log_size&lt;/code&gt; 做简单的按大小切分，以及 &lt;code&gt;--stop_logging_if_full_disk&lt;/code&gt; 做磁盘保护。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;优点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;API 极简，&lt;code&gt;LOG&lt;/code&gt; / &lt;code&gt;CHECK&lt;/code&gt; 的语义非常清晰，适合服务端常驻进程；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;VLOG&lt;/code&gt; + &lt;code&gt;--vmodule&lt;/code&gt; 按模块调级别，排查线上问题时很好用；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;FATAL&lt;/code&gt; 直接终止进程，&lt;code&gt;CHECK&lt;/code&gt; 在线上也能当断言用；&lt;/li&gt;
+&lt;li&gt;崩溃信号处理器能打印栈，定位段错误省事；&lt;/li&gt;
+&lt;li&gt;久经考验，行为稳定，资料多。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;缺点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;项目已于 2025 年 6 月 30 日归档&lt;/strong&gt;，仓库只读，不再修 bug 和安全问题。这是现在选型时最重要的一条。&lt;/li&gt;
+&lt;li&gt;同步写入 + 每 sink 一把锁，多线程高吞吐场景容易成为瓶颈；&lt;/li&gt;
+&lt;li&gt;没有真正的轮转/归档/保留策略，只有按级别分文件和简单切分；&lt;/li&gt;
+&lt;li&gt;sink 扩展困难，没有异步模式；&lt;/li&gt;
+&lt;li&gt;流式格式化 + 宏侵入，编译期检查和结构化能力都弱；&lt;/li&gt;
+&lt;li&gt;全局 flag 状态多，静态初始化/析构顺序、&lt;code&gt;fork&lt;/code&gt; 之后的行为需要额外小心。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;如果现有项目已经深度使用 glog，迁移路径有两条：一是 &lt;strong&gt;ng-log&lt;/strong&gt;，它是 glog 的 API 兼容社区分支，基本可以原地替换；二是 &lt;strong&gt;Abseil Logging&lt;/strong&gt;，宏名高度兼容，但 &lt;code&gt;VLOG_IF&lt;/code&gt;、&lt;code&gt;CHECK_NOTNULL&lt;/code&gt; 等少数宏缺失，flag 也要改成 &lt;code&gt;absl::SetMinLogLevel()&lt;/code&gt; 之类的 API。新项目不建议再从 glog 起步。&lt;/p&gt;
+&lt;h2&gt;g3log：给 glog 补上异步与崩溃安全&lt;/h2&gt;
+&lt;p&gt;g3log 可以理解为&quot;glog 的异步改良版&quot;：保留 &lt;code&gt;LOG(INFO) &amp;lt;&amp;lt; ...&lt;/code&gt; 的写法，同时把日志交给后台 worker 线程处理；&lt;code&gt;LOGF&lt;/code&gt; 提供 printf 风格；&lt;code&gt;CHECK&lt;/code&gt; 仍然可用。&lt;/p&gt;
+&lt;p&gt;它最大的卖点是&lt;strong&gt;崩溃安全&lt;/strong&gt;：致命信号或 &lt;code&gt;LOG(FATAL)&lt;/code&gt; 触发时，g3log 有专门的致命处理路径，尽量把待写日志刷出去，而不是让后台队列随进程一起消失。此外它支持运行时动态过滤、动态增删 sink，以及自定义日志级别。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;#include &amp;lt;g3log/g3log.hpp&amp;gt;
+#include &amp;lt;g3log/logworker.hpp&amp;gt;
+
+int main(int argc, char** argv) {
+    auto worker = g3::LogWorker::createLogWorker();
+    worker-&amp;gt;addDefaultLogger(argv[0], &quot;./logs&quot;);
+    g3::initializeLogging(worker.get());
+
+    LOG(INFO) &amp;lt;&amp;lt; &quot;server started&quot;;
+    LOGF(WARNING, &quot;slow request: %d ms&quot;, elapsed_ms);
+    CHECK(ptr != nullptr);
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;strong&gt;优点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;异步前端，避免业务线程被磁盘 I/O 拖住；&lt;/li&gt;
+&lt;li&gt;对 &lt;code&gt;LOG(FATAL)&lt;/code&gt;、&lt;code&gt;CHECK&lt;/code&gt; 失败和致命信号有专门处理，崩溃现场保留得比普通异步库好；&lt;/li&gt;
+&lt;li&gt;保留 glog 的使用习惯，迁移成本低；&lt;/li&gt;
+&lt;li&gt;无外部依赖，C++14 即可，公有领域许可。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;缺点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;社区和生态比 spdlog/quill 小，文档和第三方 sink 有限；&lt;/li&gt;
+&lt;li&gt;轮转、归档等能力要靠 &lt;code&gt;g3sinks&lt;/code&gt; 或自己实现；&lt;/li&gt;
+&lt;li&gt;异步语义带来的队列容量、退出 flush 等问题依然存在；&lt;/li&gt;
+&lt;li&gt;版本演进和 ABI 稳定性不如老牌库。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;适合&quot;喜欢 glog 的 API，但需要异步和更强崩溃处理&quot;的项目。&lt;/p&gt;
+&lt;h2&gt;Boost.Log：把日志当成一条可编排的流水线&lt;/h2&gt;
+&lt;p&gt;Boost.Log v2 从 Boost 1.54 起进入 Boost 正式发行版。它不是&quot;一个 logger 加几个 appender&quot;，而是一套分层架构：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;source&lt;/strong&gt;：产生日志记录，可携带 severity、channel 等属性；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;attribute&lt;/strong&gt;：给记录附加时间戳、线程 ID、进程 ID、业务字段；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;filter&lt;/strong&gt;：用表达式在记录进入 sink 前筛选；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;formatter&lt;/strong&gt;：决定输出格式；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;sink&lt;/strong&gt;：同步或异步地把记录写到文件、控制台、syslog 或自定义目的地。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;这种设计的表达能力非常强：可以按 severity 和 channel 组合过滤，可以用 scoped attribute 给一段代码自动附加 &lt;code&gt;request_id&lt;/code&gt;，也可以同时挂多个 sink，各自有独立的格式和轮转策略。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;#include &amp;lt;boost/log/trivial.hpp&amp;gt;
+#include &amp;lt;boost/log/expressions.hpp&amp;gt;
+#include &amp;lt;boost/log/sinks/text_file_backend.hpp&amp;gt;
+#include &amp;lt;boost/log/utility/setup/common_attributes.hpp&amp;gt;
+#include &amp;lt;boost/log/utility/setup/file.hpp&amp;gt;
+
+namespace logging = boost::log;
+namespace keywords = boost::log::keywords;
+namespace sinks = boost::log::sinks;
+
+int main() {
+    logging::add_common_attributes();
+
+    logging::add_file_log(
+        keywords::file_name = &quot;logs/app_%N.log&quot;,
+        keywords::rotation_size = 16 * 1024 * 1024,
+        keywords::time_based_rotation = sinks::file::rotation_at_time_point(0, 0, 0),
+        keywords::format = &quot;[%TimeStamp%] [%ThreadID%] [%Severity%] %Message%&quot;);
+
+    BOOST_LOG_TRIVIAL(info) &amp;lt;&amp;lt; &quot;service started&quot;;
+    BOOST_LOG_TRIVIAL(warning) &amp;lt;&amp;lt; &quot;queue is 80% full&quot;;
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;需要异步时，用 &lt;code&gt;asynchronous_sink&lt;/code&gt; 包装 backend：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;using file_sink = sinks::asynchronous_sink&amp;lt;sinks::text_file_backend&amp;gt;;
+
+auto backend = boost::make_shared&amp;lt;sinks::text_file_backend&amp;gt;(
+    keywords::file_name = &quot;logs/app_%N.log&quot;,
+    keywords::rotation_size = 16 * 1024 * 1024);
+auto sink = boost::make_shared&amp;lt;file_sink&amp;gt;(backend);
+logging::core::get()-&amp;gt;add_sink(sink);
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;strong&gt;优点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;功能最完整：属性、过滤、格式化、多 sink、同步/异步、大小/时间轮转、归档；&lt;/li&gt;
+&lt;li&gt;类型安全的过滤表达式，复杂路由场景很好用；&lt;/li&gt;
+&lt;li&gt;可以通过 Boost.PropertyTree 从配置文件初始化，兼顾配置驱动；&lt;/li&gt;
+&lt;li&gt;许可宽松（Boost Software License），随 Boost 发布，长期可用。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;缺点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;概念多、学习曲线陡，简单场景会被过度设计；&lt;/li&gt;
+&lt;li&gt;模板极重，编译时间和错误信息都不友好；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;不是 header-only&lt;/strong&gt;，需要编译并链接 Boost.Log 及其依赖的 Boost 组件；&lt;/li&gt;
+&lt;li&gt;同步写入性能一般，异步 sink 的调优也需要经验；&lt;/li&gt;
+&lt;li&gt;文档庞大，不同 Boost 版本之间的行为细节需要留意。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;适合已经重度使用 Boost、日志需要复杂过滤/路由/归档、或者希望日志系统本身具备扩展能力的项目。&lt;/p&gt;
+&lt;h2&gt;log4cxx：log4j 的官方 C++ 移植，配置驱动&lt;/h2&gt;
+&lt;p&gt;log4cxx 是 Apache log4j 的 C++ 实现，模型和 Java 世界完全一致：logger 层次、appender、layout、properties/XML 配置。它提供 &lt;code&gt;RollingFileAppender&lt;/code&gt;、&lt;code&gt;DailyRollingFileAppender&lt;/code&gt;、&lt;code&gt;SyslogAppender&lt;/code&gt;、&lt;code&gt;NTEventLogAppender&lt;/code&gt; 等一整套 appender，运维可以通过改配置文件调整日志路径、级别和格式。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;#include &amp;lt;log4cxx/logger.h&amp;gt;
+#include &amp;lt;log4cxx/propertyconfigurator.h&amp;gt;
+
+int main() {
+    log4cxx::PropertyConfigurator::configure(&quot;log4cxx.properties&quot;);
+
+    auto logger = log4cxx::Logger::getLogger(&quot;app.net&quot;);
+    LOG4CXX_INFO(logger, &quot;connected to &quot; &amp;lt;&amp;lt; host);
+    LOG4CXX_ERROR(logger, &quot;read failed: &quot; &amp;lt;&amp;lt; err);
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;配套的 &lt;code&gt;log4cxx.properties&lt;/code&gt;：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;log4j.rootLogger=INFO, file
+
+log4j.appender.file=org.apache.log4j.RollingFileAppender
+log4j.appender.file.File=logs/app.log
+log4j.appender.file.MaxFileSize=16MB
+log4j.appender.file.MaxBackupIndex=5
+log4j.appender.file.layout=org.apache.log4j.PatternLayout
+log4j.appender.file.layout.ConversionPattern=%d [%t] %-5p %c - %m%n
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;strong&gt;优点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;配置驱动，改日志行为不需要重新编译；&lt;/li&gt;
+&lt;li&gt;appender 体系完整，轮转、syslog、Windows 事件日志都有现成实现；&lt;/li&gt;
+&lt;li&gt;log4j 模型成熟，Java/C++ 混合团队容易理解；&lt;/li&gt;
+&lt;li&gt;Apache 2.0 许可，Apache 基金会维护。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;缺点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;硬依赖 APR 和 APR-Util&lt;/strong&gt;，构建和部署都要多带两套库，交叉编译更麻烦；&lt;/li&gt;
+&lt;li&gt;API 老旧，宏 + 流式写法，类型检查和错误信息一般；&lt;/li&gt;
+&lt;li&gt;同步写入，性能不突出；异步 appender 的能力和现代异步库有差距；&lt;/li&gt;
+&lt;li&gt;文档和示例偏旧，新项目资料不如 spdlog 丰富。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;适合&quot;配置驱动是硬需求&quot;且能接受 APR 依赖的传统企业应用。&lt;/p&gt;
+&lt;h2&gt;log4cpp：一个时代的遗产&lt;/h2&gt;
+&lt;p&gt;log4cpp 也是 log4j 的模仿者，曾经因为接口直观、CentOS 自带软件包而被大量项目采用。它提供 Category、Appender、Layout、Priority 等概念，支持 properties 配置和 &lt;code&gt;%s&lt;/code&gt;/&lt;code&gt;%d&lt;/code&gt; 风格的格式化。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;#include &amp;lt;log4cpp/Category.hh&amp;gt;
+#include &amp;lt;log4cpp/PropertyConfigurator.hh&amp;gt;
+
+int main() {
+    log4cpp::PropertyConfigurator::configure(&quot;log4cpp.properties&quot;);
+    log4cpp::Category&amp;amp; root = log4cpp::Category::getRoot();
+
+    root.info(&quot;service started, pid=%d&quot;, getpid());
+    root.error(&quot;open %s failed&quot;, path.c_str());
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;strong&gt;优点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;API 简单，接入成本低；&lt;/li&gt;
+&lt;li&gt;当时很多发行版直接提供开发包；&lt;/li&gt;
+&lt;li&gt;对老项目来说改动面小。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;缺点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;基本停止维护，最后一个版本可以追溯到 2017 年；&lt;/li&gt;
+&lt;li&gt;不跟进 C++11 及之后的语言设施；&lt;/li&gt;
+&lt;li&gt;没有异步日志，轮转和归档能力有限；&lt;/li&gt;
+&lt;li&gt;LGPL 许可对静态链接和商业分发不友好；&lt;/li&gt;
+&lt;li&gt;长期不修 bug，遇到问题只能自己打补丁。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;新项目不应再选 log4cpp。存量项目如果依赖不深，可以借统一日志门面的机会逐步迁到 spdlog 或 log4cplus。&lt;/p&gt;
+&lt;h2&gt;log4cplus：log4j 风格里仍在活跃的那个&lt;/h2&gt;
+&lt;p&gt;log4cplus 是另一套 log4j 风格的 C++ 实现，但和 log4cpp 不同，它一直在维护：当前稳定版 2.2.x 仍以 C++11 为基线，跨 Linux/macOS/Windows/Android/iOS，提供层次 logger、appender、layout、properties 配置、滚动文件、按时间滚动、syslog、socket、Win32 debugger 等能力，也有异步 appender。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;#include &amp;lt;log4cplus/logger.h&amp;gt;
+#include &amp;lt;log4cplus/configurator.h&amp;gt;
+#include &amp;lt;log4cplus/loggingmacros.h&amp;gt;
+
+int main() {
+    log4cplus::Initializer init;
+    log4cplus::PropertyConfigurator::doConfigure(&quot;log4cplus.properties&quot;);
+
+    auto logger = log4cplus::Logger::getInstance(&quot;app&quot;);
+    LOG4CPLUS_INFO(logger, &quot;connected to &quot; &amp;lt;&amp;lt; host);
+    LOG4CPLUS_INFO_FMT(logger, &quot;fd=%d&quot;, fd);
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;strong&gt;优点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;活跃维护，CI 覆盖主流平台；&lt;/li&gt;
+&lt;li&gt;不依赖 APR/Boost，构建比 log4cxx 轻；&lt;/li&gt;
+&lt;li&gt;配置驱动、层次 logger、多 appender，运维友好；&lt;/li&gt;
+&lt;li&gt;Apache 2.0 + 二条款 BSD 双许可，商用友好。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;缺点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;API 风格偏老，宏和流式写法混用，现代 C++ 的体验一般；&lt;/li&gt;
+&lt;li&gt;性能不突出，异步能力不如 quill/spdlog；&lt;/li&gt;
+&lt;li&gt;社区规模小于 spdlog，示例和第三方资料较少；&lt;/li&gt;
+&lt;li&gt;3.x 计划把基线提高到 C++23，老工具链升级时要留意版本选择。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;如果需要一个&quot;still alive&quot;的 log4j 风格库，log4cplus 是比 log4cxx 更轻的选择。&lt;/p&gt;
+&lt;h2&gt;spdlog：新项目的默认答案&lt;/h2&gt;
+&lt;p&gt;spdlog 是近几年事实上的 C++ 日志标准库：基于 fmt 的格式化、同步/异步 logger、丰富的 sink、运行时级别、flush 策略、backtrace 环形缓冲、MDC、限流、编译期格式检查，基本覆盖了日常需求。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;#include &amp;lt;spdlog/spdlog.h&amp;gt;
+#include &amp;lt;spdlog/async.h&amp;gt;
+#include &amp;lt;spdlog/sinks/rotating_file_sink.h&amp;gt;
+
+int main() {
+    auto file = spdlog::rotating_logger_mt(&quot;file&quot;, &quot;logs/app.log&quot;, 16 * 1024 * 1024, 5);
+    file-&amp;gt;set_pattern(&quot;%Y-%m-%d %H:%M:%S.%e [%l] [%t] %v&quot;);
+    file-&amp;gt;set_level(spdlog::level::info);
+    file-&amp;gt;flush_on(spdlog::level::warn);
+    spdlog::flush_every(std::chrono::seconds(3));
+
+    file-&amp;gt;info(&quot;service {} started on port {}&quot;, name, port);
+    file-&amp;gt;warn(&quot;queue usage {}%&quot;, ratio);
+
+    spdlog::init_thread_pool(8192, 1);
+    auto async = spdlog::basic_logger_mt&amp;lt;spdlog::async_factory&amp;gt;(&quot;async&quot;, &quot;logs/async.log&quot;);
+    async-&amp;gt;info(&quot;async message {}&quot;, 42);
+
+    spdlog::shutdown();
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;strong&gt;优点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;性能好，格式化快，异步模式前端开销低；&lt;/li&gt;
+&lt;li&gt;API 现代、易用，&lt;code&gt;{}&lt;/code&gt; 格式化 + 编译期检查；&lt;/li&gt;
+&lt;li&gt;sink 生态丰富：轮转、按天/按小时、控制台彩色、syslog、Windows、OS log、UDP、自定义回调；&lt;/li&gt;
+&lt;li&gt;提供 &lt;code&gt;enable_backtrace()&lt;/code&gt; / &lt;code&gt;dump_backtrace()&lt;/code&gt;，可以在崩溃前 dump 最近的调试日志；&lt;/li&gt;
+&lt;li&gt;社区大、资料多、维护活跃，MIT 许可。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;缺点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;没有内置崩溃/信号处理器，崩溃现场要自己配合 backtrace 或外部工具；&lt;/li&gt;
+&lt;li&gt;没有 Boost.Log 那种属性/过滤流水线，复杂路由要自己写 sink 或 formatter；&lt;/li&gt;
+&lt;li&gt;异步队列满时的策略、退出前 &lt;code&gt;flush&lt;/code&gt;、&lt;code&gt;shutdown&lt;/code&gt; 需要明确设计，否则容易丢日志；&lt;/li&gt;
+&lt;li&gt;多进程写同一个轮转文件存在竞态，官方也不建议这么做；&lt;/li&gt;
+&lt;li&gt;header-only 模式编译膨胀明显，建议用编译库模式；&lt;/li&gt;
+&lt;li&gt;与 fmt 的版本耦合偶尔会带来依赖冲突。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;对大多数新项目，spdlog 是最稳妥的默认选择；如果性能要求再高一层，再考虑 quill。&lt;/p&gt;
+&lt;h2&gt;quill：把前端延迟压到纳秒级&lt;/h2&gt;
+&lt;p&gt;quill 是专为低延迟设计的异步日志库：每个线程一个无锁 SPSC 队列，前端只把参数编码后入队；后端单线程消费所有队列，按时间戳合并，完成格式化和 I/O。官方宣称前端调用在&quot;几纳秒&quot;量级，后端可以每秒处理数百万条消息。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;#include &quot;quill/Backend.h&quot;
+#include &quot;quill/Frontend.h&quot;
+#include &quot;quill/LogMacros.h&quot;
+#include &quot;quill/sinks/ConsoleSink.h&quot;
+
+int main() {
+    quill::Backend::start();
+
+    auto logger = quill::Frontend::create_or_get_logger(
+        &quot;app&quot;,
+        quill::Frontend::create_or_get_sink&amp;lt;quill::ConsoleSink&amp;gt;(&quot;console&quot;));
+
+    LOG_INFO(logger, &quot;order {} filled at {}&quot;, order_id, price);
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;strong&gt;优点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;前端延迟极低，适合高频交易、实时风控、低延迟服务；&lt;/li&gt;
+&lt;li&gt;无锁队列 + 后端批处理，吞吐高；&lt;/li&gt;
+&lt;li&gt;功能并不简陋：大小/时间轮转、JSON 结构化日志、syslog/journald、MDC、过滤、限流、backtrace、崩溃信号处理；&lt;/li&gt;
+&lt;li&gt;现代 C++17 API，MIT 许可，维护活跃。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;缺点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;纯异步，日志不是&quot;写完即落盘&quot;，调试时看不到即时输出；&lt;/li&gt;
+&lt;li&gt;崩溃时仍有丢失队列内容的风险，内置 crash handler 只能尽量补救；&lt;/li&gt;
+&lt;li&gt;生态和资料远少于 spdlog；&lt;/li&gt;
+&lt;li&gt;C++17 门槛，老项目接入需要评估；&lt;/li&gt;
+&lt;li&gt;后端单线程，极端吞吐下要关注后端是否成为瓶颈。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;适合&quot;日志量极大且不能阻塞业务线程&quot;的场景。如果只是一般 Web 服务，spdlog 的异步模式通常已经够用。&lt;/p&gt;
+&lt;h2&gt;Abseil Logging：glog 的继任者&lt;/h2&gt;
+&lt;p&gt;随着 glog 归档，Google 的方向是 &lt;strong&gt;Abseil Logging&lt;/strong&gt;（&lt;code&gt;absl::log&lt;/code&gt;）。它和 glog 有共同的祖先，&lt;code&gt;LOG&lt;/code&gt;、&lt;code&gt;CHECK&lt;/code&gt;、&lt;code&gt;VLOG&lt;/code&gt;、&lt;code&gt;PLOG&lt;/code&gt; 等宏名基本一致，迁移时大量调用点可以不动，但底层实现和扩展模型是新的：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;级别：&lt;code&gt;INFO&lt;/code&gt;、&lt;code&gt;WARNING&lt;/code&gt;、&lt;code&gt;ERROR&lt;/code&gt;、&lt;code&gt;FATAL&lt;/code&gt;，以及 &lt;code&gt;DFATAL&lt;/code&gt;、&lt;code&gt;QFATAL&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;CHECK&lt;/code&gt; 系列在所有构建模式下生效，失败会终止进程；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;VLOG&lt;/code&gt; 支持 &lt;code&gt;--v&lt;/code&gt;、&lt;code&gt;--vmodule&lt;/code&gt; 和编程接口；&lt;/li&gt;
+&lt;li&gt;日志记录是 &lt;code&gt;absl::LogEntry&lt;/code&gt;，携带元数据，可以通过 &lt;code&gt;absl::AddLogSink()&lt;/code&gt; 注册全局 sink，也可以用 &lt;code&gt;ToSinkAlso()&lt;/code&gt; / &lt;code&gt;ToSinkOnly()&lt;/code&gt; 做单条路由；&lt;/li&gt;
+&lt;li&gt;支持自定义类型（&lt;code&gt;AbslStringify()&lt;/code&gt; 或 &lt;code&gt;operator&amp;lt;&amp;lt;&lt;/code&gt;）；&lt;/li&gt;
+&lt;li&gt;编译期可以用 &lt;code&gt;ABSL_MIN_LOG_LEVEL&lt;/code&gt; 剥离日志。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;#include &amp;lt;absl/log/initialize.h&amp;gt;
+#include &amp;lt;absl/log/log.h&amp;gt;
+#include &amp;lt;absl/log/check.h&amp;gt;
+
+int main(int argc, char** argv) {
+    absl::InitializeLog();
+
+    LOG(INFO) &amp;lt;&amp;lt; &quot;service started&quot;;
+    VLOG(2) &amp;lt;&amp;lt; &quot;detailed state&quot;;
+    CHECK_NE(fd, -1);
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;strong&gt;优点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Google 维护，是 glog 的官方演进方向；&lt;/li&gt;
+&lt;li&gt;宏风格兼容，迁移成本相对低；&lt;/li&gt;
+&lt;li&gt;sink 路由和 &lt;code&gt;LogEntry&lt;/code&gt; 元数据比 glog 更现代；&lt;/li&gt;
+&lt;li&gt;与 Abseil 其他组件集成良好。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;缺点&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;需要引入 Abseil，构建体积和依赖都会增加；&lt;/li&gt;
+&lt;li&gt;少数 glog 宏缺失（如 &lt;code&gt;VLOG_IF&lt;/code&gt;、&lt;code&gt;CHECK_NOTNULL&lt;/code&gt;），迁移并非零改动；&lt;/li&gt;
+&lt;li&gt;flag 要改成 API（&lt;code&gt;absl::SetMinLogLevel()&lt;/code&gt; 等）；&lt;/li&gt;
+&lt;li&gt;文档和第三方资料还不如 glog/spdlog 丰富；&lt;/li&gt;
+&lt;li&gt;与 glog 同时存在时需要注意宏和符号冲突。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;新项目如果本来就是 Google 技术栈（glog/gflags/protobuf/absl），可以直接上 Abseil Logging；否则 spdlog 的性价比更高。&lt;/p&gt;
+&lt;h2&gt;其他值得一提的方案&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;ng-log&lt;/strong&gt;：glog 的 API 兼容社区分支，在 glog 归档后承接维护。存量 glog 项目想低成本续命，可以优先评估它。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;NanoLog&lt;/strong&gt;：Stanford 的研究项目，在编译期解析格式串，把参数编码成紧凑的二进制，运行时几乎不做格式化，事后用工具解码。延迟极低，但工具链复杂、平台受限，更适合作为设计参考。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;fmtlog&lt;/strong&gt;：基于 fmt 的异步日志库，主打低延迟，API 轻量；社区规模较小，选型时需要评估长期维护。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Boost.Log v1&lt;/strong&gt;：早已废弃，不要在新项目中使用。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;自研最小日志&lt;/strong&gt;：嵌入式、无堆、无依赖场景下，封装 &lt;code&gt;write()&lt;/code&gt; + 固定大小环形缓冲，往往比引入任何库都更可控。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h1&gt;横向对比&lt;/h1&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;库&lt;/th&gt;
+&lt;th&gt;前端模型&lt;/th&gt;
+&lt;th&gt;轮转/归档&lt;/th&gt;
+&lt;th&gt;配置方式&lt;/th&gt;
+&lt;th&gt;主要依赖&lt;/th&gt;
+&lt;th&gt;许可&lt;/th&gt;
+&lt;th&gt;维护状态&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;glog&lt;/td&gt;
+&lt;td&gt;同步，每 sink 锁&lt;/td&gt;
+&lt;td&gt;按级别分文件，简单大小切分&lt;/td&gt;
+&lt;td&gt;flag + 代码&lt;/td&gt;
+&lt;td&gt;gflags 可选&lt;/td&gt;
+&lt;td&gt;BSD-3-Clause&lt;/td&gt;
+&lt;td&gt;已归档（2025-06）&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;ng-log&lt;/td&gt;
+&lt;td&gt;同 glog&lt;/td&gt;
+&lt;td&gt;同 glog&lt;/td&gt;
+&lt;td&gt;同 glog&lt;/td&gt;
+&lt;td&gt;同 glog&lt;/td&gt;
+&lt;td&gt;BSD-3-Clause&lt;/td&gt;
+&lt;td&gt;社区维护&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;g3log&lt;/td&gt;
+&lt;td&gt;异步 worker&lt;/td&gt;
+&lt;td&gt;需 g3sinks 或自研&lt;/td&gt;
+&lt;td&gt;代码&lt;/td&gt;
+&lt;td&gt;无&lt;/td&gt;
+&lt;td&gt;公有领域&lt;/td&gt;
+&lt;td&gt;社区维护，规模较小&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Boost.Log&lt;/td&gt;
+&lt;td&gt;同步/异步 sink&lt;/td&gt;
+&lt;td&gt;大小/时间/归档&lt;/td&gt;
+&lt;td&gt;代码/PropertyTree&lt;/td&gt;
+&lt;td&gt;Boost&lt;/td&gt;
+&lt;td&gt;BSL-1.0&lt;/td&gt;
+&lt;td&gt;随 Boost 发布&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;log4cxx&lt;/td&gt;
+&lt;td&gt;同步（可配 AsyncAppender）&lt;/td&gt;
+&lt;td&gt;Rolling/Daily&lt;/td&gt;
+&lt;td&gt;properties/XML&lt;/td&gt;
+&lt;td&gt;APR、APR-Util&lt;/td&gt;
+&lt;td&gt;Apache-2.0&lt;/td&gt;
+&lt;td&gt;Apache 维护&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;log4cpp&lt;/td&gt;
+&lt;td&gt;同步&lt;/td&gt;
+&lt;td&gt;Rolling/Daily&lt;/td&gt;
+&lt;td&gt;properties&lt;/td&gt;
+&lt;td&gt;无&lt;/td&gt;
+&lt;td&gt;LGPL-2.1&lt;/td&gt;
+&lt;td&gt;基本停滞&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;log4cplus&lt;/td&gt;
+&lt;td&gt;同步/AsyncAppender&lt;/td&gt;
+&lt;td&gt;Rolling/Daily/TimeBased&lt;/td&gt;
+&lt;td&gt;properties&lt;/td&gt;
+&lt;td&gt;无&lt;/td&gt;
+&lt;td&gt;Apache-2.0 + BSD&lt;/td&gt;
+&lt;td&gt;活跃（2.2.x）&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;spdlog&lt;/td&gt;
+&lt;td&gt;同步/异步&lt;/td&gt;
+&lt;td&gt;rotating/daily/hourly&lt;/td&gt;
+&lt;td&gt;代码&lt;/td&gt;
+&lt;td&gt;fmt（可内置）&lt;/td&gt;
+&lt;td&gt;MIT&lt;/td&gt;
+&lt;td&gt;活跃&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;easylogging++&lt;/td&gt;
+&lt;td&gt;同步，全局锁&lt;/td&gt;
+&lt;td&gt;有&lt;/td&gt;
+&lt;td&gt;配置文件/代码&lt;/td&gt;
+&lt;td&gt;无&lt;/td&gt;
+&lt;td&gt;MIT&lt;/td&gt;
+&lt;td&gt;基本停滞&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;quill&lt;/td&gt;
+&lt;td&gt;异步，每线程 SPSC 队列&lt;/td&gt;
+&lt;td&gt;大小/时间&lt;/td&gt;
+&lt;td&gt;代码&lt;/td&gt;
+&lt;td&gt;内置格式化&lt;/td&gt;
+&lt;td&gt;MIT&lt;/td&gt;
+&lt;td&gt;活跃&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Abseil Logging&lt;/td&gt;
+&lt;td&gt;同步，sink 可扩展&lt;/td&gt;
+&lt;td&gt;无内建轮转&lt;/td&gt;
+&lt;td&gt;代码/flag&lt;/td&gt;
+&lt;td&gt;Abseil&lt;/td&gt;
+&lt;td&gt;Apache-2.0&lt;/td&gt;
+&lt;td&gt;Google 维护&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h1&gt;性能：数字之外&lt;/h1&gt;
+&lt;p&gt;日志库的 benchmark 很容易误导人，因为&quot;一条日志多快&quot;取决于测的是哪一段：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;前端延迟&lt;/strong&gt;：从调用 &lt;code&gt;LOG&lt;/code&gt; 到返回业务线程的时间。异步库的强项。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;端到端延迟&lt;/strong&gt;：从调用到日志真正落盘。受 I/O、fsync、轮转影响，通常是微秒到毫秒级。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;吞吐&lt;/strong&gt;：后端每秒能处理多少条。受格式化、磁盘带宽、单线程/多线程影响。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;关闭日志的开销&lt;/strong&gt;：级别不通过时，有的库只做一次原子读，有的要构造参数对象。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;一些粗略的量级参考（随硬件、负载、编译选项变化很大，不要当作精确 benchmark）：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;操作&lt;/th&gt;
+&lt;th&gt;量级&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;级别不通过，直接返回&lt;/td&gt;
+&lt;td&gt;几纳秒&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;同步日志，格式化到内存缓冲&lt;/td&gt;
+&lt;td&gt;数百纳秒到数微秒&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;quill/spdlog 异步前端入队&lt;/td&gt;
+&lt;td&gt;几十到数百纳秒&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;写入 page cache&lt;/td&gt;
+&lt;td&gt;微秒级&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;fsync&lt;/code&gt; 落盘&lt;/td&gt;
+&lt;td&gt;毫秒级&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;几个容易踩的坑：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;只测前端不测后端&lt;/strong&gt;，异步队列堆满后，前端延迟会突然抬升；要同时看队列水位和丢弃计数。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;在 benchmark 里每条都 &lt;code&gt;flush&lt;/code&gt;&lt;/strong&gt;，测出来的是磁盘延迟，不是日志库性能。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;忽略格式化参数的开销&lt;/strong&gt;，比如在热路径拼接大字符串、序列化 protobuf，这些成本可能远大于日志库本身。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;忽略日志量&lt;/strong&gt;，把 INFO 日志从每秒 1 万条降到 1 千条，比换库带来的收益大得多。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;真正影响生产性能的，往往是日志级别设计、采样策略和 I/O 方式，而不是库之间那几十纳秒的差距。&lt;/p&gt;
+&lt;h1&gt;怎么选&lt;/h1&gt;
+&lt;p&gt;先给一张决策图：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart TD
+    A[开始选型] --&amp;gt; B{新项目还是存量迁移?}
+    B --&amp;gt;|存量| C[先加日志门面/适配层, 不急于换库]
+    B --&amp;gt;|新项目| D{需要纳秒级前端延迟?}
+    D --&amp;gt;|是| E[quill 或 spdlog 异步]
+    D --&amp;gt;|否| F{需要配置文件驱动或多 appender?}
+    F --&amp;gt;|是| G{已在用 Boost?}
+    G --&amp;gt;|是| H[Boost.Log]
+    G --&amp;gt;|否| I[log4cplus 或 log4cxx]
+    F --&amp;gt;|否| J{需要 CHECK/FATAL 和 Google 风格?}
+    J --&amp;gt;|是| K[ng-log 或 Abseil Logging]
+    J --&amp;gt;|否| L[spdlog]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;按场景给出更具体的建议：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;场景&lt;/th&gt;
+&lt;th&gt;建议&lt;/th&gt;
+&lt;th&gt;理由&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;新项目通用服务&lt;/td&gt;
+&lt;td&gt;spdlog&lt;/td&gt;
+&lt;td&gt;性能、生态、易用性最均衡&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;已有 Google 风格代码，依赖 &lt;code&gt;CHECK&lt;/code&gt;/&lt;code&gt;FATAL&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;ng-log 或 Abseil Logging&lt;/td&gt;
+&lt;td&gt;glog 已归档，二者可承接&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;重度 Boost 用户，需要复杂过滤/路由&lt;/td&gt;
+&lt;td&gt;Boost.Log&lt;/td&gt;
+&lt;td&gt;属性系统和 sink 流水线无可替代&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;运维要求改配置即可调整日志&lt;/td&gt;
+&lt;td&gt;log4cplus 或 log4cxx&lt;/td&gt;
+&lt;td&gt;properties/XML 配置成熟&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;极低延迟、海量日志&lt;/td&gt;
+&lt;td&gt;quill&lt;/td&gt;
+&lt;td&gt;前端延迟最低，后端吞吐高&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;小工具、原型、快速接入&lt;/td&gt;
+&lt;td&gt;spdlog 或 easylogging++&lt;/td&gt;
+&lt;td&gt;依赖少，几行代码可用&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;存量 log4cpp&lt;/td&gt;
+&lt;td&gt;保留 + 门面隔离&lt;/td&gt;
+&lt;td&gt;直接迁移风险高，先隔离实现&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;嵌入式、无堆、无依赖&lt;/td&gt;
+&lt;td&gt;自研最小实现&lt;/td&gt;
+&lt;td&gt;可控性比功能更重要&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;一个经常被忽略的原则：&lt;strong&gt;不要让业务代码直接依赖某个日志库的宏&lt;/strong&gt;。哪怕最终选了 spdlog，也建议包一层薄薄的门面（&lt;code&gt;Logger&lt;/code&gt; 接口 + sink 适配器），把第三方宏挡在基础设施层。这样将来从 glog 迁到 Abseil、从 log4cpp 迁到 spdlog，改动面才可控。&lt;/p&gt;
+&lt;h1&gt;工程实践清单&lt;/h1&gt;
+&lt;p&gt;无论选哪个库，下面这些点都值得在项目早期定下来：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;日志门面与适配层&lt;/strong&gt;：业务代码只调用项目自己的 &lt;code&gt;LOG_INFO&lt;/code&gt; / &lt;code&gt;Logger::info&lt;/code&gt;，第三方库的宏和类型不扩散。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;热路径先判断级别&lt;/strong&gt;：能 &lt;code&gt;if (logger-&amp;gt;should_log(level))&lt;/code&gt; 就先判断，避免构造昂贵的参数；&lt;code&gt;LOG_EVERY_N&lt;/code&gt;、限流、采样要提前设计。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;异步队列策略显式化&lt;/strong&gt;：容量多大、满了是阻塞还是丢弃、丢弃如何计数、退出时如何 flush，都要写进设计文档。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;崩溃路径单独设计&lt;/strong&gt;：&lt;code&gt;FATAL&lt;/code&gt; / &lt;code&gt;CHECK&lt;/code&gt; 失败要同步写出；异步 logger 要确认崩溃 handler 能否 flush；信号处理器里只做 async-signal-safe 的事。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;轮转与磁盘保护&lt;/strong&gt;：按大小 + 时间切分，限制保留份数和总空间，磁盘满时不要让日志拖垮业务。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;多进程不要写同一个文件&lt;/strong&gt;：轮转和写入都会竞态；用独立文件、syslog 或日志采集器。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;日志注入与脱敏&lt;/strong&gt;：用户输入中的换行、控制字符要转义；不要把用户输入直接当 format string；密码、token、身份证号不要进日志。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;结构化字段&lt;/strong&gt;：至少带上 &lt;code&gt;request_id&lt;/code&gt; / &lt;code&gt;trace_id&lt;/code&gt;，方便和链路追踪对齐；能用结构化日志就不要靠正则解析。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;退出时 flush&lt;/strong&gt;：&lt;code&gt;main&lt;/code&gt; 返回前、&lt;code&gt;fork&lt;/code&gt; 之后、动态库卸载前，都要明确日志库的生命周期。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;测试可注入 sink&lt;/strong&gt;：单元测试用内存 sink 断言日志内容，不要依赖真实文件和全局状态。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;性能验证&lt;/strong&gt;：上线前用真实日志量和真实磁盘做一次压测，关注前端 P99、队列水位、丢弃数和磁盘写入。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h1&gt;结语&lt;/h1&gt;
+&lt;p&gt;C++ 日志库没有银弹，但选择范围其实很清晰：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;想要省心&lt;/strong&gt;：spdlog，大多数项目的默认答案；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;想要 Google 风格和断言语义&lt;/strong&gt;：glog 已归档，转向 ng-log 或 Abseil Logging；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;想要极致的配置与扩展能力&lt;/strong&gt;：Boost.Log；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;想要配置驱动、企业运维友好&lt;/strong&gt;：log4cplus（轻）或 log4cxx（Apache 生态，但带 APR）；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;想要纳秒级前端延迟&lt;/strong&gt;：quill；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;手里是 log4cpp 老项目&lt;/strong&gt;：先隔离，再迁移，不要为了&quot;统一&quot;一次性重写。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;日志系统真正的价值不在 API 有多漂亮，而在于出事时能不能给出足够的信息、平时又不会拖慢业务。把级别、轮转、崩溃路径和性能预算提前想清楚，比纠结选哪个库更重要。&lt;/p&gt;
+&lt;h1&gt;参考&lt;/h1&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/google/glog&quot;&gt;google/glog（已归档）&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/ng-log/ng-log&quot;&gt;ng-log：glog 的 API 兼容分支&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/KjellKod/g3log&quot;&gt;g3log&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.boost.org/doc/libs/latest/libs/log/doc/html/index.html&quot;&gt;Boost.Log 文档&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://logging.apache.org/log4cxx/&quot;&gt;Apache log4cxx&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/log4cplus/log4cplus&quot;&gt;log4cplus&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://sourceforge.net/projects/log4cpp/&quot;&gt;log4cpp&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/gabime/spdlog&quot;&gt;gabime/spdlog&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/odygrd/quill&quot;&gt;quill&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://abseil.io/docs/cpp/guides/logging&quot;&gt;Abseil Logging 指南&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/amrayn/easyloggingpp&quot;&gt;easylogging++&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/PlatformLab/NanoLog&quot;&gt;NanoLog&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>Beam Search 束搜索：从序列解码到搜广推候选生成</title><link>https://phantom9999.github.io/posts/inference/beam-search/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/inference/beam-search/</guid><description>从序列解码的基本原理出发，用手算示例拆解 Beam Search 的扩展、剪枝与长度惩罚，再落到 HNSW、TDM、TIGER/COBRA 和广告关键词生成等搜广推场景，说明它为什么适合候选生成而不适合聊天、排序与竞价。</description><pubDate>Sun, 06 Dec 2026 10:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;结论先行&lt;/h1&gt;
 &lt;p&gt;Beam Search（束搜索）是一种&lt;strong&gt;有预算的最佳优先搜索&lt;/strong&gt;：每一步只为每个候选前缀保留 &lt;code&gt;w&lt;/code&gt; 条最优扩展，用有限的算力逼近“全局概率最大”的序列。它既不是贪心，也不是穷举，而是两者之间的可调折中。&lt;/p&gt;
 &lt;p&gt;本文的四个结论：&lt;/p&gt;
 &lt;ol&gt;
@@ -7678,7 +8397,7 @@ absl::uint128 hash = absl::MakeUint128(high64, low64);
 &lt;p&gt;Abseil 的模块之间独立性较好，按需引入即可。一个常见的错误是「因为引入了 &lt;code&gt;StrCat&lt;/code&gt; 而 link 了整个 Abseil」——实际上每个模块都是独立的编译目标，只 link 需要的即可。&lt;/p&gt;
 &lt;h1&gt;总结&lt;/h1&gt;
 &lt;p&gt;Abseil 是 Google 在大规模生产环境中积累的 C++ 最佳实践的沉淀。它的设计务实、性能出色、API 稳定。对于中大型 C++ 项目来说，Abseil 提供的 Swiss Table、字符串工具、&lt;code&gt;StatusOr&lt;/code&gt; 错误处理、&lt;code&gt;Mutex&lt;/code&gt; 同步原语等都是可以显著提升开发效率和运行时性能的组件。理解其设计理念（补充而非替代、Live at Head、不保证 ABI 稳定性）是正确使用它的前提。&lt;/p&gt;
-</content:encoded></item><item><title>glog_in_using</title><link>https://phantom9999.github.io/posts/cpp-devel/glog_in_using/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/cpp-devel/glog_in_using/</guid><pubDate>Sun, 24 May 2026 23:46:02 GMT</pubDate><content:encoded/></item><item><title>使用 Claude Code 撰写博客</title><link>https://phantom9999.github.io/posts/essay/claude-writer/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/essay/claude-writer/</guid><description>本文介绍如何使用 Claude Code 在 Hexo 博客中撰写、编辑和发布文章，包括环境配置、写作流程和实用技巧。</description><pubDate>Sun, 24 May 2026 23:36:52 GMT</pubDate><content:encoded>&lt;h1&gt;简介&lt;/h1&gt;
+</content:encoded></item><item><title>使用 Claude Code 撰写博客</title><link>https://phantom9999.github.io/posts/essay/claude-writer/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/essay/claude-writer/</guid><description>本文介绍如何使用 Claude Code 在 Hexo 博客中撰写、编辑和发布文章，包括环境配置、写作流程和实用技巧。</description><pubDate>Sun, 24 May 2026 23:36:52 GMT</pubDate><content:encoded>&lt;h1&gt;简介&lt;/h1&gt;
 &lt;p&gt;Claude Code 是 Anthropic 推出的命令行 AI 编程助手，除了写代码，它也能高效地撰写技术博客。本文将介绍如何用 Claude Code 在 Hexo 博客中完成从草稿到发布的全流程。&lt;/p&gt;
 &lt;h1&gt;为什么用 Claude Code 写博客&lt;/h1&gt;
 &lt;p&gt;传统的博客写作流程是：打开编辑器、查资料、写内容、调格式、构建发布。Claude Code 可以把这个流程高度自动化：&lt;/p&gt;
@@ -13036,58 +13755,7 @@ V8Js类的对象在执行js脚本时, v8js会基于isolate/context/超时配置/
 &lt;h1&gt;promises&lt;/h1&gt;
 &lt;h1&gt;版本管理&lt;/h1&gt;
 </content:encoded></item><item><title>node-addon-api-example</title><link>https://phantom9999.github.io/posts/nodejs/node-addon-api-example/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/nodejs/node-addon-api-example/</guid><pubDate>Fri, 29 Mar 2019 22:34:25 GMT</pubDate><content:encoded/></item><item><title>v8_learn</title><link>https://phantom9999.github.io/posts/nodejs/v8-learn/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/nodejs/v8-learn/</guid><pubDate>Thu, 28 Mar 2019 22:36:48 GMT</pubDate><content:encoded/></item><item><title>graphviz_learn</title><link>https://phantom9999.github.io/posts/essay/graphviz-learn/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/essay/graphviz-learn/</guid><pubDate>Thu, 28 Mar 2019 22:15:18 GMT</pubDate><content:encoded>&lt;p&gt;参考: &lt;a href=&quot;http://blog.jobbole.com/94472/&quot;&gt;graphviz教程&lt;/a&gt;&lt;/p&gt;
-</content:encoded></item><item><title>boost_learn</title><link>https://phantom9999.github.io/posts/cpp-devel/boost-learn/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/cpp-devel/boost-learn/</guid><pubDate>Thu, 28 Mar 2019 22:15:05 GMT</pubDate><content:encoded/></item><item><title>nodejs_ext</title><link>https://phantom9999.github.io/posts/nodejs/nodejs-ext/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/nodejs/nodejs-ext/</guid><pubDate>Thu, 28 Mar 2019 22:12:01 GMT</pubDate><content:encoded/></item><item><title>日志代码收敛(log4cpp/glog)</title><link>https://phantom9999.github.io/posts/cpp-devel/log4cpp/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/cpp-devel/log4cpp/</guid><pubDate>Sun, 12 Aug 2018 18:18:58 GMT</pubDate><content:encoded>&lt;h1&gt;简介&lt;/h1&gt;
-&lt;p&gt;本文介绍某项目中日志代码的收敛工作.
-这个项目由多个模块组成, 各个模块使用的日志系统不同, 有的模块使用log4cpp, 有的模块使用glog.
-这给项目的管理带来了一定的困难, 因此需要对整个项目进行改造, 统一日志系统.&lt;/p&gt;
-&lt;h1&gt;背景&lt;/h1&gt;
-&lt;h2&gt;日志库&lt;/h2&gt;
-&lt;p&gt;目前c++常用并且开源的日志库包括:&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;log4cxx&lt;/li&gt;
-&lt;li&gt;log4cpp&lt;/li&gt;
-&lt;li&gt;log4cplus&lt;/li&gt;
-&lt;li&gt;glog&lt;/li&gt;
-&lt;li&gt;g3log&lt;/li&gt;
-&lt;li&gt;boost.log&lt;/li&gt;
-&lt;li&gt;boost.log v2&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3&gt;log4cxx&lt;/h3&gt;
-&lt;p&gt;log4cxx是apache的log4j的官方c++实现, 架构类似于log4j, 使用跟log4j兼容的配置文件.
-这个项目已经不再更新.
-在centos的软件库中包含了log4cxx的开发包(log4cxx-devel).&lt;/p&gt;
-&lt;h3&gt;log4cpp&lt;/h3&gt;
-&lt;p&gt;log4cpp是log4j的一个非官方实现, 与log4j类似的架构, 并且兼容log4j的配置文件.
-这个项目最新更新的时间是2017, 并且已经一年没更新了.
-在centos的软件库中包含了log4cpp的开发包(log4cpp-devel).&lt;/p&gt;
-&lt;h3&gt;log4cplus&lt;/h3&gt;
-&lt;p&gt;log4cplus是log4j的另一个非官方实现, 与log4j类似的架构, 并且兼容log4j的配置文件.
-这个项目一直在更新, 并且已经发布2.0版本.
-在centos的软件库中包含了log4cplus的开发包(log4cplus)&lt;/p&gt;
-&lt;h3&gt;glog&lt;/h3&gt;
-&lt;p&gt;glog是谷歌开源的日志系统, 以简单著称, 支持的功能包括:&lt;/p&gt;
-&lt;p&gt;1， 参数设置，以命令行参数的方式设置标志参数来控制日志记录行为；
-2， 严重性分级，根据日志严重性分级记录日志；
-3， 可有条件地记录日志信息；
-4， 条件中止程序。丰富的条件判定宏，可预设程序终止条件；
-5， 异常信号处理。程序异常情况，可自定义异常处理过程；
-6， 支持debug功能。可只用于debug模式；
-7， 自定义日志信息；
-8， 线程安全日志记录方式；
-9， 系统级日志记录；
-10， google perror风格日志信息；
-11， 精简日志字符串信息。&lt;/p&gt;
-&lt;h3&gt;g3log&lt;/h3&gt;
-&lt;p&gt;glog不支持异步日志, 并且性能较差. 于是有开发者基于glog开发了支持异步日志的新日志系统, 命名为g3log.&lt;/p&gt;
-&lt;h3&gt;boost.log v1&lt;/h3&gt;
-&lt;p&gt;这个日志系统出现较早, 但是一直没有合入到boost套装中.
-用户如果要使用这个库, 则需要单独编译.&lt;/p&gt;
-&lt;h3&gt;boost.log v2&lt;/h3&gt;
-&lt;p&gt;从boost 1.54开始, boost.log v2加入boost库, 但是目前centos7的boost版本是1.53.
-boost将日志系统进行分层, 类似于log4j, 并且同时支持同步和异步日志.&lt;/p&gt;
-&lt;h2&gt;项目&lt;/h2&gt;
-&lt;p&gt;目前项目的A模块使用log4cpp作为日志&lt;/p&gt;
-</content:encoded></item><item><title>spinlock</title><link>https://phantom9999.github.io/posts/cpp-devel/spinlock/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/cpp-devel/spinlock/</guid><description>本文介绍自旋锁的使用</description><pubDate>Sun, 05 Aug 2018 18:43:55 GMT</pubDate><content:encoded>&lt;h1&gt;简介&lt;/h1&gt;
+</content:encoded></item><item><title>boost_learn</title><link>https://phantom9999.github.io/posts/cpp-devel/boost-learn/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/cpp-devel/boost-learn/</guid><pubDate>Thu, 28 Mar 2019 22:15:05 GMT</pubDate><content:encoded/></item><item><title>nodejs_ext</title><link>https://phantom9999.github.io/posts/nodejs/nodejs-ext/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/nodejs/nodejs-ext/</guid><pubDate>Thu, 28 Mar 2019 22:12:01 GMT</pubDate><content:encoded/></item><item><title>spinlock</title><link>https://phantom9999.github.io/posts/cpp-devel/spinlock/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/cpp-devel/spinlock/</guid><description>本文介绍自旋锁的使用</description><pubDate>Sun, 05 Aug 2018 18:43:55 GMT</pubDate><content:encoded>&lt;h1&gt;简介&lt;/h1&gt;
 &lt;p&gt;本文将介绍自旋锁的原理, 并封装linux提供的自旋锁, 最后介绍boost提供的自旋锁.&lt;/p&gt;
 &lt;h1&gt;背景&lt;/h1&gt;
 &lt;p&gt;自旋锁是专为防止多处理器并发而引入的一种锁，它在内核中大量应用于中断处理等部分（对于单处理器来说，防止中断处理中的并发可简单采用关闭中断的方式，即在标志寄存器中关闭/打开中断标志位，不需要自旋锁）。&lt;/p&gt;

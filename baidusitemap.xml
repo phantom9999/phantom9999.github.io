@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
+    <loc>https://phantom9999.github.io/posts/cpp-devel/cpp-logging-survey/</loc>
+    <lastmod>2026-12-06</lastmod>
+  </url>
+  <url>
     <loc>https://phantom9999.github.io/posts/inference/beam-search/</loc>
     <lastmod>2026-12-06</lastmod>
   </url>
@@ -71,10 +75,6 @@
   <url>
     <loc>https://phantom9999.github.io/posts/cpp-devel/abseil-intra/</loc>
     <lastmod>2026-05-25</lastmod>
-  </url>
-  <url>
-    <loc>https://phantom9999.github.io/posts/cpp-devel/glog_in_using/</loc>
-    <lastmod>2026-05-24</lastmod>
   </url>
   <url>
     <loc>https://phantom9999.github.io/posts/essay/claude-writer/</loc>
@@ -183,10 +183,6 @@
   <url>
     <loc>https://phantom9999.github.io/posts/nodejs/nodejs-ext/</loc>
     <lastmod>2019-03-28</lastmod>
-  </url>
-  <url>
-    <loc>https://phantom9999.github.io/posts/cpp-devel/log4cpp/</loc>
-    <lastmod>2018-08-12</lastmod>
   </url>
   <url>
     <loc>https://phantom9999.github.io/posts/cpp-devel/spinlock/</loc>
