@@ -1,49 +1,45 @@
-<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>phantom9999的博客</title><description>phantom9999的个人博客</description><link>https://phantom9999.github.io/</link><language>zh_CN</language><item><title>Clash Verge 中将谷歌反重力（Antigravity）流量分流到 ChatGPT 分组</title><link>https://phantom9999.github.io/posts/tools/clash-verge-antigravity-proxy/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/tools/clash-verge-antigravity-proxy/</guid><description>在 Clash Verge 中通过 prepend 规则，把谷歌反重力（Antigravity）自身及其后端 API、登录 OAuth、前端资源全部收敛到 ChatGPT 代理分组</description><pubDate>Fri, 04 Dec 2026 23:20:02 GMT</pubDate><content:encoded>&lt;h1&gt;简介&lt;/h1&gt;
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>phantom9999的博客</title><description>phantom9999的个人博客</description><link>https://phantom9999.github.io/</link><language>zh_CN</language><item><title>Clash Verge 中将谷歌反重力（Antigravity）流量分流到 ChatGPT 分组</title><link>https://phantom9999.github.io/posts/tools/clash-verge-antigravity-proxy/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/tools/clash-verge-antigravity-proxy/</guid><description>在 Clash Verge 中通过 prepend 规则，把谷歌反重力（Antigravity）及其依赖的 Google 登录、API、静态资源统一收敛到 ChatGPT 代理分组</description><pubDate>Fri, 04 Dec 2026 23:20:02 GMT</pubDate><content:encoded>&lt;h1&gt;简介&lt;/h1&gt;
 &lt;p&gt;谷歌反重力（Google Antigravity）的访问对出口 IP 比较敏感，登录、API 调用和前端资源如果走了不同出口，很容易出现登录窗口空白、鉴权失败或后端 403 等问题。最稳妥的做法是：把 Antigravity 相关的所有域名统一塞进同一个代理分组（本文用 &lt;code&gt;🔥ChatGPT&lt;/code&gt; 分组），让它们共用同一个出口。&lt;/p&gt;
 &lt;p&gt;本文记录在 &lt;strong&gt;Clash Verge&lt;/strong&gt; 中如何通过 &lt;code&gt;prepend&lt;/code&gt; 规则实现这件事。&lt;/p&gt;
 &lt;h1&gt;背景&lt;/h1&gt;
-&lt;p&gt;Antigravity 的流量大体上分成几类：&lt;/p&gt;
+&lt;p&gt;Antigravity 依赖的流量大体上分成几类：&lt;/p&gt;
 &lt;ol&gt;
-&lt;li&gt;&lt;strong&gt;自身进程流量&lt;/strong&gt;：客户端更新、特性开关等；&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;后端 API&lt;/strong&gt;：&lt;code&gt;cloudcode-pa&lt;/code&gt;、&lt;code&gt;cloudaicompanion&lt;/code&gt;、&lt;code&gt;aicode&lt;/code&gt;、&lt;code&gt;aiplatform&lt;/code&gt; 等 &lt;code&gt;googleapis.com&lt;/code&gt; 子域；&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;登录 / OAuth&lt;/strong&gt;：&lt;code&gt;accounts.google.com&lt;/code&gt;、&lt;code&gt;oauth2.googleapis.com&lt;/code&gt;、&lt;code&gt;www.googleapis.com&lt;/code&gt;；&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;登录页前端静态资源&lt;/strong&gt;：&lt;code&gt;gstatic.com&lt;/code&gt;、&lt;code&gt;googleusercontent.com&lt;/code&gt;、&lt;code&gt;clients6.google.com&lt;/code&gt;。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Antigravity 自身进程流量&lt;/strong&gt;：客户端本体、language server、更新与特性开关等；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Google API&lt;/strong&gt;：&lt;code&gt;googleapis.com&lt;/code&gt; 下的各类子域（&lt;code&gt;cloudcode-pa&lt;/code&gt;、&lt;code&gt;cloudaicompanion&lt;/code&gt;、&lt;code&gt;aiplatform&lt;/code&gt;、&lt;code&gt;generativelanguage&lt;/code&gt; 等）；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;登录 / OAuth&lt;/strong&gt;：&lt;code&gt;accounts.google.com&lt;/code&gt;、&lt;code&gt;oauthaccountmanager.googleapis.com&lt;/code&gt;、&lt;code&gt;withgoogle.com&lt;/code&gt;，以及登录页依赖的 &lt;code&gt;clients4&lt;/code&gt; / &lt;code&gt;clients6.google.com&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Google 站点与静态资源&lt;/strong&gt;：&lt;code&gt;google.com&lt;/code&gt;、&lt;code&gt;google.com.hk&lt;/code&gt;、&lt;code&gt;google.com.sg&lt;/code&gt;、&lt;code&gt;play.google.com&lt;/code&gt;、&lt;code&gt;www.google.com&lt;/code&gt;，以及 &lt;code&gt;gstatic.com&lt;/code&gt;、&lt;code&gt;googleusercontent.com&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;辅助 / 遥测&lt;/strong&gt;：&lt;code&gt;www.googletagmanager.com&lt;/code&gt;、&lt;code&gt;optimizationguide-pa.googleapis.com&lt;/code&gt;。&lt;/li&gt;
 &lt;/ol&gt;
-&lt;p&gt;其中第 2、3 步必须走同一个出口，否则 OAuth 拿到的 token 和后续 API 请求的出口不一致，会被判定为异常。&lt;/p&gt;
+&lt;p&gt;其中登录/OAuth 与后端 API 必须走同一个出口，否则 OAuth 拿到的 token 和后续 API 请求的出口不一致，会被判定为异常。&lt;/p&gt;
 &lt;h1&gt;配置方法&lt;/h1&gt;
 &lt;h2&gt;规则配置位置&lt;/h2&gt;
 &lt;p&gt;在 Clash Verge 的配置（Profile）里找到 &lt;code&gt;rules:&lt;/code&gt; 字段，使用 &lt;code&gt;prepend&lt;/code&gt; 把下面的规则插到规则列表&lt;strong&gt;最前面&lt;/strong&gt;，保证优先于其他规则匹配：&lt;/p&gt;
 &lt;pre&gt;&lt;code&gt;prepend:
-  # 1) Antigravity 自身（含更新、特性开关）
-  - &apos;DOMAIN-KEYWORD,antigravity,🔥ChatGPT&apos;
-
-  # 2) Antigravity 后端（精确列出，不用整个 googleapis.com）
-  - &apos;DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,daily-cloudcode-pa.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,cloudcode-pa.sandbox.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,daily-cloudcode-pa.sandbox.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,cloudaicompanion.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,aicode.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,businessaicode.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,aiplatform.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,discoveryengine.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,generativelanguage.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,serviceusage.googleapis.com,🔥ChatGPT&apos;
-
-  # 3) 登录 / OAuth（必须和上面的 API 同一出口）
+  # 1) Google 站点（含地区站点与 Play）
+  - &apos;DOMAIN-SUFFIX,google.com.hk,🔥ChatGPT&apos;
+  - &apos;DOMAIN-SUFFIX,google.com.sg,🔥ChatGPT&apos;
+  - &apos;DOMAIN-SUFFIX,play.google.com,🔥ChatGPT&apos;
+  # 2) 辅助 / 遥测
+  - &apos;DOMAIN-SUFFIX,www.googletagmanager.com,🔥ChatGPT&apos;
+  - &apos;DOMAIN-SUFFIX,clients4.google.com,🔥ChatGPT&apos;
+  - &apos;DOMAIN-SUFFIX,optimizationguide-pa.googleapis.com,🔥ChatGPT&apos;
+  - &apos;DOMAIN-SUFFIX,www.google.com,🔥ChatGPT&apos;
+  # 3) 登录 / OAuth（必须和 API 同一出口）
+  - &apos;DOMAIN-SUFFIX,oauthaccountmanager.googleapis.com,🔥ChatGPT&apos;
+  - &apos;DOMAIN-SUFFIX,withgoogle.com,🔥ChatGPT&apos;
   - &apos;DOMAIN-SUFFIX,accounts.google.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,oauth2.googleapis.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,www.googleapis.com,🔥ChatGPT&apos;
-
   # 4) 登录页前端资源（避免登录窗口空白）
-  - &apos;DOMAIN-SUFFIX,gstatic.com,🔥ChatGPT&apos;
-  - &apos;DOMAIN-SUFFIX,googleusercontent.com,🔥ChatGPT&apos;
   - &apos;DOMAIN-SUFFIX,clients6.google.com,🔥ChatGPT&apos;
-
-  # 5) 可选：进程兜底，确保 Antigravity 所有流量同出口（TUN 已开）
+  - &apos;DOMAIN-SUFFIX,googleusercontent.com,🔥ChatGPT&apos;
+  - &apos;DOMAIN-SUFFIX,gstatic.com,🔥ChatGPT&apos;
+  # 5) Google API（整域覆盖 cloudcode-pa / cloudaicompanion / aiplatform 等）
+  - &apos;DOMAIN-SUFFIX,googleapis.com,🔥ChatGPT&apos;
+  # 6) Google 主域
+  - &apos;DOMAIN-SUFFIX,google.com,🔥ChatGPT&apos;
+  # 7) Antigravity 自身 + 进程兜底（TUN 已开）
+  - &apos;DOMAIN-KEYWORD,antigravity,🔥ChatGPT&apos;
   - &apos;PROCESS-NAME,Antigravity,🔥ChatGPT&apos;
   - &apos;PROCESS-NAME,language_server_macos_arm64,🔥ChatGPT&apos;
-  - &apos;PROCESS-NAME,language_server_macos_x64,🔥ChatGPT&apos;
 
 append: []
 delete: []
@@ -53,12 +49,14 @@ delete: []
 &lt;/blockquote&gt;
 &lt;h1&gt;规则说明&lt;/h1&gt;
 &lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;&lt;code&gt;prepend&lt;/code&gt;&lt;/strong&gt;：把规则插到现有规则最前面，优先级最高，不需要改动订阅自带的规则。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;prepend&lt;/code&gt;&lt;/strong&gt;：把规则插到现有规则最前面，优先级最高，不需要改动订阅自带的规则。Clash 的规则是自上而下匹配的，因此顺序很关键。&lt;/li&gt;
 &lt;li&gt;&lt;strong&gt;&lt;code&gt;DOMAIN-KEYWORD,antigravity&lt;/code&gt;&lt;/strong&gt;：命中所有域名中含 &lt;code&gt;antigravity&lt;/code&gt; 的请求，覆盖客户端自身更新和特性开关。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;&lt;code&gt;DOMAIN-SUFFIX&lt;/code&gt; 精确列 &lt;code&gt;googleapis.com&lt;/code&gt; 子域&lt;/strong&gt;：不使用 &lt;code&gt;DOMAIN-SUFFIX,googleapis.com&lt;/code&gt; 一把梭，避免把无关的谷歌 API 也误伤到 ChatGPT 分组，减少对其他服务的影响。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;登录/OAuth 与后端必须同组&lt;/strong&gt;：这是成功的关键。只把 API 拉过去、登录还走别的出口，往往就卡在鉴权。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;前端资源&lt;/strong&gt;：&lt;code&gt;gstatic&lt;/code&gt; / &lt;code&gt;googleusercontent&lt;/code&gt; / &lt;code&gt;clients6&lt;/code&gt; 是登录页依赖的静态资源，缺失会导致登录窗口空白。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;&lt;code&gt;PROCESS-NAME&lt;/code&gt; 进程兜底&lt;/strong&gt;：在开启 TUN 模式下，可按进程名兜底，保证 Antigravity 及其 language server 的所有流量都走同一出口。进程名按平台区分，macOS 上为 &lt;code&gt;Antigravity&lt;/code&gt;、&lt;code&gt;language_server_macos_arm64&lt;/code&gt;（Apple Silicon）或 &lt;code&gt;language_server_macos_x64&lt;/code&gt;（Intel）。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;DOMAIN-SUFFIX,googleapis.com&lt;/code&gt;&lt;/strong&gt;：整域覆盖 Antigravity 后端用到的 &lt;code&gt;cloudcode-pa&lt;/code&gt;、&lt;code&gt;cloudaicompanion&lt;/code&gt;、&lt;code&gt;aiplatform&lt;/code&gt;、&lt;code&gt;generativelanguage&lt;/code&gt; 等子域，配置更简单；代价是会把其他 Google API 一并拉进 &lt;code&gt;🔥ChatGPT&lt;/code&gt;，如有误伤再按需收窄。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;DOMAIN-SUFFIX,google.com&lt;/code&gt;&lt;/strong&gt; 及 &lt;code&gt;google.com.hk&lt;/code&gt; / &lt;code&gt;google.com.sg&lt;/code&gt; / &lt;code&gt;www.google.com&lt;/code&gt; / &lt;code&gt;play.google.com&lt;/code&gt;：覆盖 Google 搜索、地区站点和登录相关入口。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;accounts.google.com&lt;/code&gt; / &lt;code&gt;oauthaccountmanager.googleapis.com&lt;/code&gt; / &lt;code&gt;withgoogle.com&lt;/code&gt;&lt;/strong&gt;：登录与 OAuth 链路，必须和后端 API 同组，否则很容易卡在鉴权。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;clients4&lt;/code&gt; / &lt;code&gt;clients6.google.com&lt;/code&gt;、&lt;code&gt;gstatic.com&lt;/code&gt;、&lt;code&gt;googleusercontent.com&lt;/code&gt;&lt;/strong&gt;：登录页依赖的静态资源与前端接口，缺失会导致登录窗口空白。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;www.googletagmanager.com&lt;/code&gt; / &lt;code&gt;optimizationguide-pa.googleapis.com&lt;/code&gt;&lt;/strong&gt;：遥测与优化提示相关，一并分流可减少登录过程中的额外探测。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;PROCESS-NAME&lt;/code&gt; 进程兜底&lt;/strong&gt;：开启 TUN 后按进程名兜底，保证 Antigravity 及其 language server 的所有流量都走同一出口。当前配置包含 &lt;code&gt;Antigravity&lt;/code&gt; 与 &lt;code&gt;language_server_macos_arm64&lt;/code&gt;（Apple Silicon）；Intel 机器可另加 &lt;code&gt;language_server_macos_x64&lt;/code&gt;。&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h1&gt;验证&lt;/h1&gt;
 &lt;ol&gt;
@@ -68,7 +66,7 @@ delete: []
 &lt;/ol&gt;
 &lt;h1&gt;注意事项&lt;/h1&gt;
 &lt;ul&gt;
-&lt;li&gt;&lt;code&gt;prepend&lt;/code&gt; 中的规则会先于订阅规则生效，若发现某些谷歌服务被误伤，优先检查第 2 组里是否列了不该列的域名。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;prepend&lt;/code&gt; 中的规则会先于订阅规则生效，且 &lt;code&gt;google.com&lt;/code&gt; / &lt;code&gt;googleapis.com&lt;/code&gt; 是整域匹配，会把大量 Google 服务拉进 &lt;code&gt;🔥ChatGPT&lt;/code&gt;；如果发现某些服务被误伤，可改用更精确的子域列表。&lt;/li&gt;
 &lt;li&gt;&lt;code&gt;PROCESS-NAME&lt;/code&gt; 兜底依赖 TUN 模式；未开 TUN 时可能无法按进程匹配。&lt;/li&gt;
 &lt;li&gt;分组名中含 emoji，YAML 中请保持引号包裹，避免解析问题。&lt;/li&gt;
 &lt;/ul&gt;
