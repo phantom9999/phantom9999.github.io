@@ -1,14 +1,6 @@
-# hexo robots.txt
 User-agent: *
 Allow: /
-Allow: /archives/
+Disallow: /_astro/
 
-Disallow: /vendors/
-Disallow: /js/
-Disallow: /css/
-Disallow: /fonts/
-Disallow: /vendors/
-Disallow: /fancybox/
-
-Sitemap: https://phantom9999.github.io/sitemap.xml
+Sitemap: https://phantom9999.github.io/sitemap-index.xml
 Sitemap: https://phantom9999.github.io/baidusitemap.xml
