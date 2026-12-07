@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
+    <loc>https://phantom9999.github.io/posts/ai/ai-sandbox-runtime/</loc>
+    <lastmod>2026-12-07</lastmod>
+  </url>
+  <url>
+    <loc>https://phantom9999.github.io/posts/inference/mooncake/</loc>
+    <lastmod>2026-12-07</lastmod>
+  </url>
+  <url>
     <loc>https://phantom9999.github.io/posts/cpp-devel/cpp-logging-survey/</loc>
     <lastmod>2026-12-06</lastmod>
   </url>

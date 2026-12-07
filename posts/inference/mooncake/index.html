@@ -1,0 +1,874 @@
+<!DOCTYPE html><html lang="zh-CN" class="bg-[var(--page-bg)] transition text-[14px] md:text-[16px]" data-overlayscrollbars-initialize data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"> <head><title>Mooncake：以 KVCache 为中心的分离式 LLM 推理架构 - phantom9999的博客</title><meta charset="UTF-8"><meta name="description" content="从 Kimi 生产平台到 FAST'25 最佳论文：拆解 Mooncake 的 PD 分离、全局 KVCache 池、缓存感知调度与 RDMA 传输引擎。"><meta name="author" content="phantom9999"><meta property="og:site_name" content="phantom9999的博客"><meta property="og:url" content="https://phantom9999.github.io/posts/inference/mooncake/"><meta property="og:title" content="Mooncake：以 KVCache 为中心的分离式 LLM 推理架构 - phantom9999的博客"><meta property="og:description" content="从 Kimi 生产平台到 FAST'25 最佳论文：拆解 Mooncake 的 PD 分离、全局 KVCache 池、缓存感知调度与 RDMA 传输引擎。"><meta property="og:type" content="article"><meta name="twitter:card" content="summary_large_image"><meta property="twitter:url" content="https://phantom9999.github.io/posts/inference/mooncake/"><meta name="twitter:title" content="Mooncake：以 KVCache 为中心的分离式 LLM 推理架构 - phantom9999的博客"><meta name="twitter:description" content="从 Kimi 生产平台到 FAST'25 最佳论文：拆解 Mooncake 的 PD 分离、全局 KVCache 池、缓存感知调度与 RDMA 传输引擎。"><meta name="viewport" content="width=device-width"><meta name="generator" content="Astro v5.13.10"><link rel="icon" href="/favicon/favicon-light-32.png" sizes="32x32" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-light-128.png" sizes="128x128" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-light-180.png" sizes="180x180" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-light-192.png" sizes="192x192" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-dark-32.png" sizes="32x32" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon/favicon-dark-128.png" sizes="128x128" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon/favicon-dark-180.png" sizes="180x180" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon/favicon-dark-192.png" sizes="192x192" media="(prefers-color-scheme: dark)"><!-- Set the theme before the page is rendered to avoid a flash --><script>(function(){const DEFAULT_THEME = "auto";
+const LIGHT_MODE = "light";
+const DARK_MODE = "dark";
+const AUTO_MODE = "auto";
+const BANNER_HEIGHT_EXTEND = 30;
+const PAGE_WIDTH = 75;
+const configHue = 250;
+
+			// Load the theme from local storage
+			const theme = localStorage.getItem('theme') || DEFAULT_THEME;
+			switch (theme) {
+				case LIGHT_MODE:
+					document.documentElement.classList.remove('dark');
+					break
+				case DARK_MODE:
+					document.documentElement.classList.add('dark');
+					break
+				case AUTO_MODE:
+					if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+						document.documentElement.classList.add('dark');
+					} else {
+						document.documentElement.classList.remove('dark');
+					}
+			}
+
+			// Load the hue from local storage
+			const hue = localStorage.getItem('hue') || configHue;
+			document.documentElement.style.setProperty('--hue', hue);
+
+			// calculate the --banner-height-extend, which needs to be a multiple of 4 to avoid blurry text
+			let offset = Math.floor(window.innerHeight * (BANNER_HEIGHT_EXTEND / 100));
+			offset = offset - offset % 4;
+			document.documentElement.style.setProperty('--banner-height-extend', `${offset}px`);
+		})();</script><!-- defines global css variables. This will be applied to <html> <body> and some other elements idk why --><script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Mooncake：以 KVCache 为中心的分离式 LLM 推理架构","description":"从 Kimi 生产平台到 FAST'25 最佳论文：拆解 Mooncake 的 PD 分离、全局 KVCache 池、缓存感知调度与 RDMA 传输引擎。","keywords":["mooncake","kvcache","pd-disaggregation","llm-serving","rdma","fast25"],"author":{"@type":"Person","name":"phantom9999","url":"https://phantom9999.github.io/"},"datePublished":"2026-12-07","inLanguage":"zh-CN"}</script><link rel="alternate" type="application/rss+xml" title="phantom9999" href="https://phantom9999.github.io/rss.xml"><link rel="stylesheet" href="/_astro/Layout.y4KPJ9hc.css">
+<link rel="stylesheet" href="/_astro/Layout.DSulWsr7.css">
+<link rel="stylesheet" href="/_astro/_page_.CAid5Yj0.css">
+<link rel="stylesheet" href="/_astro/_page_.ZlghMKVQ.css">
+<link rel="stylesheet" href="/_astro/about.BtniRLn_.css">
+<style>input.svelte-1wah7ro:focus{outline:0}.search-panel.svelte-1wah7ro{max-height:calc(100vh - 100px);overflow-y:auto}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k){-webkit-appearance:none;height:1.5rem;background-image:var(--color-selection-bar);transition:background-image .15s ease-in-out}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb:active{background:#fff9}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;border-width:0;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb:active{background:#fff9}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb:active{background:#fff9}
+</style><script type="module" src="/_astro/page.Tt-aWRBE.js"></script></head> <body class=" min-h-screen transition " data-overlayscrollbars-initialize data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"> <div id="config-carrier" data-hue="250"></div>    <div id="top-row" class="z-50 pointer-events-none relative transition-all duration-700 max-w-[var(--page-width)] px-0 md:px-4 mx-auto"> <div id="navbar-wrapper" class="pointer-events-auto sticky top-0 transition-all"> <div id="navbar" class="z-50 onload-animation"> <div class="absolute h-8 left-0 right-0 -top-8 bg-[var(--card-bg)] transition"></div> <!-- used for onload animation --> <div class="card-base !overflow-visible max-w-[var(--page-width)] h-[4.5rem] !rounded-t-none mx-auto flex items-center justify-between px-4"> <a href="/" class="btn-plain scale-animation rounded-lg h-[3.25rem] px-5 font-bold active:scale-95"> <div class="flex flex-row text-[var(--primary)] items-center text-md"> <svg width="1em" height="1em" class="text-[1.75rem] mb-1 mr-2" data-icon="material-symbols:home-outline-rounded">   <symbol id="ai:material-symbols:home-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M6 19h3v-5q0-.425.288-.712T10 13h4q.425 0 .713.288T15 14v5h3v-9l-6-4.5L6 10zm-2 0v-9q0-.475.213-.9t.587-.7l6-4.5q.525-.4 1.2-.4t1.2.4l6 4.5q.375.275.588.7T20 10v9q0 .825-.588 1.413T18 21h-4q-.425 0-.712-.288T13 20v-5h-2v5q0 .425-.288.713T10 21H6q-.825 0-1.412-.587T4 19m8-6.75"/></symbol><use href="#ai:material-symbols:home-outline-rounded"></use>  </svg> phantom9999的博客 </div> </a> <div class="hidden md:flex"> <a aria-label="主页" href="/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 主页  </div> </a><a aria-label="归档" href="/archive/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 归档  </div> </a><a aria-label="C++开发" href="/archive/?category=cpp-devel" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> C++开发  </div> </a><a aria-label="模型推理" href="/archive/?category=inference" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 模型推理  </div> </a><a aria-label="AI辅助" href="/archive/?category=ai" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> AI辅助  </div> </a><a aria-label="随笔" href="/archive/?category=essay" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 随笔  </div> </a><a aria-label="关于" href="/about/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 关于  </div> </a><a aria-label="GitHub" href="https://github.com/phantom9999" target="_blank" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> GitHub <svg width="1em" height="1em" class="text-[0.875rem] transition -translate-y-[1px] ml-1 text-black/[0.2] dark:text-white/[0.2]" data-icon="fa6-solid:arrow-up-right-from-square">   <symbol id="ai:fa6-solid:arrow-up-right-from-square" viewBox="0 0 512 512"><path fill="currentColor" d="M320 0c-17.7 0-32 14.3-32 32s14.3 32 32 32h82.7L201.4 265.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L448 109.3V192c0 17.7 14.3 32 32 32s32-14.3 32-32V32c0-17.7-14.3-32-32-32zM80 32C35.8 32 0 67.8 0 112v320c0 44.2 35.8 80 80 80h320c44.2 0 80-35.8 80-80V320c0-17.7-14.3-32-32-32s-32 14.3-32 32v112c0 8.8-7.2 16-16 16H80c-8.8 0-16-7.2-16-16V112c0-8.8 7.2-16 16-16h112c17.7 0 32-14.3 32-32s-14.3-32-32-32z"/></symbol><use href="#ai:fa6-solid:arrow-up-right-from-square"></use>  </svg> </div> </a> </div> <div class="flex"> <!--<SearchPanel client:load>--> <style>astro-island,astro-slot,astro-static-slot{display:contents}</style><script>(()=>{var e=async t=>{await(await t())()};(self.Astro||(self.Astro={})).only=e;window.dispatchEvent(new Event("astro:only"));})();</script><script>(()=>{var A=Object.defineProperty;var g=(i,o,a)=>o in i?A(i,o,{enumerable:!0,configurable:!0,writable:!0,value:a}):i[o]=a;var d=(i,o,a)=>g(i,typeof o!="symbol"?o+"":o,a);{let i={0:t=>m(t),1:t=>a(t),2:t=>new RegExp(t),3:t=>new Date(t),4:t=>new Map(a(t)),5:t=>new Set(a(t)),6:t=>BigInt(t),7:t=>new URL(t),8:t=>new Uint8Array(t),9:t=>new Uint16Array(t),10:t=>new Uint32Array(t),11:t=>1/0*t},o=t=>{let[l,e]=t;return l in i?i[l](e):void 0},a=t=>t.map(o),m=t=>typeof t!="object"||t===null?t:Object.fromEntries(Object.entries(t).map(([l,e])=>[l,o(e)]));class y extends HTMLElement{constructor(){super(...arguments);d(this,"Component");d(this,"hydrator");d(this,"hydrate",async()=>{var b;if(!this.hydrator||!this.isConnected)return;let e=(b=this.parentElement)==null?void 0:b.closest("astro-island[ssr]");if(e){e.addEventListener("astro:hydrate",this.hydrate,{once:!0});return}let c=this.querySelectorAll("astro-slot"),n={},h=this.querySelectorAll("template[data-astro-template]");for(let r of h){let s=r.closest(this.tagName);s!=null&&s.isSameNode(this)&&(n[r.getAttribute("data-astro-template")||"default"]=r.innerHTML,r.remove())}for(let r of c){let s=r.closest(this.tagName);s!=null&&s.isSameNode(this)&&(n[r.getAttribute("name")||"default"]=r.innerHTML)}let p;try{p=this.hasAttribute("props")?m(JSON.parse(this.getAttribute("props"))):{}}catch(r){let s=this.getAttribute("component-url")||"<unknown>",v=this.getAttribute("component-export");throw v&&(s+=` (export ${v})`),console.error(`[hydrate] Error parsing props for component ${s}`,this.getAttribute("props"),r),r}let u;await this.hydrator(this)(this.Component,p,n,{client:this.getAttribute("client")}),this.removeAttribute("ssr"),this.dispatchEvent(new CustomEvent("astro:hydrate"))});d(this,"unmount",()=>{this.isConnected||this.dispatchEvent(new CustomEvent("astro:unmount"))})}disconnectedCallback(){document.removeEventListener("astro:after-swap",this.unmount),document.addEventListener("astro:after-swap",this.unmount,{once:!0})}connectedCallback(){if(!this.hasAttribute("await-children")||document.readyState==="interactive"||document.readyState==="complete")this.childrenConnectedCallback();else{let e=()=>{document.removeEventListener("DOMContentLoaded",e),c.disconnect(),this.childrenConnectedCallback()},c=new MutationObserver(()=>{var n;((n=this.lastChild)==null?void 0:n.nodeType)===Node.COMMENT_NODE&&this.lastChild.nodeValue==="astro:end"&&(this.lastChild.remove(),e())});c.observe(this,{childList:!0}),document.addEventListener("DOMContentLoaded",e)}}async childrenConnectedCallback(){let e=this.getAttribute("before-hydration-url");e&&await import(e),this.start()}async start(){let e=JSON.parse(this.getAttribute("opts")),c=this.getAttribute("client");if(Astro[c]===void 0){window.addEventListener(`astro:${c}`,()=>this.start(),{once:!0});return}try{await Astro[c](async()=>{let n=this.getAttribute("renderer-url"),[h,{default:p}]=await Promise.all([import(this.getAttribute("component-url")),n?import(n):()=>()=>{}]),u=this.getAttribute("component-export")||"default";if(!u.includes("."))this.Component=h[u];else{this.Component=h;for(let f of u.split("."))this.Component=this.Component[f]}return this.hydrator=p,this.hydrate},e,this)}catch(n){console.error(`[astro-island] Error hydrating ${this.getAttribute("component-url")}`,n)}}attributeChangedCallback(){this.hydrate()}}d(y,"observedAttributes",["props"]),customElements.get("astro-island")||customElements.define("astro-island",y)}})();</script><astro-island uid="Z1CiAyk" component-url="/_astro/Search.Do4SXDLo.js" component-export="default" renderer-url="/_astro/client.svelte.BtEbdPyR.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;Search&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> <button aria-label="Display Settings" class="btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="display-settings-switch"> <svg width="1em" height="1em" class="text-[1.25rem]" data-icon="material-symbols:palette-outline">   <symbol id="ai:material-symbols:palette-outline" viewBox="0 0 24 24"><path fill="currentColor" d="M12 22q-2.05 0-3.875-.788t-3.187-2.15t-2.15-3.187T2 12q0-2.075.813-3.9t2.2-3.175T8.25 2.788T12.2 2q2 0 3.775.688t3.113 1.9t2.125 2.875T22 11.05q0 2.875-1.75 4.413T16 17h-1.85q-.225 0-.312.125t-.088.275q0 .3.375.863t.375 1.287q0 1.25-.687 1.85T12 22m-5.5-9q.65 0 1.075-.425T8 11.5t-.425-1.075T6.5 10t-1.075.425T5 11.5t.425 1.075T6.5 13m3-4q.65 0 1.075-.425T11 7.5t-.425-1.075T9.5 6t-1.075.425T8 7.5t.425 1.075T9.5 9m5 0q.65 0 1.075-.425T16 7.5t-.425-1.075T14.5 6t-1.075.425T13 7.5t.425 1.075T14.5 9m3 4q.65 0 1.075-.425T19 11.5t-.425-1.075T17.5 10t-1.075.425T16 11.5t.425 1.075T17.5 13M12 20q.225 0 .363-.125t.137-.325q0-.35-.375-.825T11.75 17.3q0-1.05.725-1.675T14.25 15H16q1.65 0 2.825-.962T20 11.05q0-3.025-2.312-5.038T12.2 4Q8.8 4 6.4 6.325T4 12q0 3.325 2.338 5.663T12 20"/></symbol><use href="#ai:material-symbols:palette-outline"></use>  </svg> </button> <astro-island uid="OXTab" component-url="/_astro/LightDarkSwitch.BA2kylGE.js" component-export="default" renderer-url="/_astro/client.svelte.BtEbdPyR.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;LightDarkSwitch&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> <button aria-label="Menu" name="Nav Menu" class="btn-plain scale-animation rounded-lg w-11 h-11 active:scale-90 md:!hidden" id="nav-menu-switch"> <svg width="1em" height="1em" class="text-[1.25rem]" data-icon="material-symbols:menu-rounded">   <symbol id="ai:material-symbols:menu-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M4 18q-.425 0-.712-.288T3 17t.288-.712T4 16h16q.425 0 .713.288T21 17t-.288.713T20 18zm0-5q-.425 0-.712-.288T3 12t.288-.712T4 11h16q.425 0 .713.288T21 12t-.288.713T20 13zm0-5q-.425 0-.712-.288T3 7t.288-.712T4 6h16q.425 0 .713.288T21 7t-.288.713T20 8z"/></symbol><use href="#ai:material-symbols:menu-rounded"></use>  </svg> </button> </div> <div id="nav-menu-panel" class="float-panel float-panel-closed absolute transition-all fixed right-4 px-2 py-2"> <a href="/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 主页 </div> <svg width="1em" height="1em" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <symbol id="ai:material-symbols:chevron-right-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M12.6 12L8.7 8.1q-.275-.275-.275-.7t.275-.7t.7-.275t.7.275l4.6 4.6q.15.15.213.325t.062.375t-.062.375t-.213.325l-4.6 4.6q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7z"/></symbol><use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 归档 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=cpp-devel" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> C++开发 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=inference" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 模型推理 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=ai" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> AI辅助 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=essay" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 随笔 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/about/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 关于 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="https://github.com/phantom9999" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        " target="_blank"> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> GitHub </div>  <svg width="1em" height="1em" viewBox="0 0 512 512" class="transition text-[0.75rem] text-black/25 dark:text-white/25 -translate-x-1" data-icon="fa6-solid:arrow-up-right-from-square">   <use href="#ai:fa6-solid:arrow-up-right-from-square"></use>  </svg> </a> </div> <astro-island uid="1GTYTO" component-url="/_astro/DisplaySettings.CekAE7bS.js" component-export="default" renderer-url="/_astro/client.svelte.BtEbdPyR.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;DisplaySettings&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> </div> </div> <script type="module">function c(){localStorage.theme==="dark"?(document.documentElement.classList.remove("dark"),localStorage.theme="light"):(document.documentElement.classList.add("dark"),localStorage.theme="dark")}function o(){let t=document.getElementById("scheme-switch");t&&(t.onclick=function(){c()});let n=document.getElementById("display-settings-switch");n&&(n.onclick=function(){let e=document.getElementById("display-setting");e&&e.classList.toggle("float-panel-closed")});let l=document.getElementById("nav-menu-switch");l&&(l.onclick=function(){let e=document.getElementById("nav-menu-panel");e&&e.classList.toggle("float-panel-closed")})}o();</script> <script>(function(){const scriptUrl = "/pagefind/pagefind.js";
+
+async function loadPagefind() {
+    try {
+        const response = await fetch(scriptUrl, { method: 'HEAD' });
+        if (!response.ok) {
+            throw new Error(`Pagefind script not found: ${response.status}`);
+        }
+
+        const pagefind = await import(scriptUrl);
+
+        await pagefind.options({
+            excerptLength: 20
+        });
+
+        window.pagefind = pagefind;
+
+        document.dispatchEvent(new CustomEvent('pagefindready'));
+        console.log('Pagefind loaded and initialized successfully, event dispatched.');
+    } catch (error) {
+        console.error('Failed to load Pagefind:', error);
+        window.pagefind = {
+            search: () => Promise.resolve({ results: [] }),
+            options: () => Promise.resolve(),
+        };
+        document.dispatchEvent(new CustomEvent('pagefindloaderror'));
+        console.log('Pagefind load error, event dispatched.');
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadPagefind);
+} else {
+    loadPagefind();
+}
+})();</script> </div> </div>   <div class="absolute w-full z-30 pointer-events-none" style="top: 5.5rem"> <!-- The pointer-events-none here prevent blocking the click event of the TOC --> <div class="relative max-w-[var(--page-width)] mx-auto pointer-events-auto"> <div id="main-grid" class="transition duration-700 w-full left-0 right-0 grid grid-cols-[17.5rem_auto] grid-rows-[auto_1fr_auto] lg:grid-rows-[auto]
+    mx-auto gap-4 px-0 md:px-4"> <!-- Banner image credit -->  <div id="sidebar" class="mb-4 row-start-2 row-end-3 col-span-2 lg:row-start-1 lg:row-end-2 lg:col-span-1 lg:max-w-[17.5rem] onload-animation w-full"> <div class="flex flex-col w-full gap-4 mb-4"> <div class="card-base p-3"> <a aria-label="Go to About Page" href="/about/" class="group block relative mx-auto mt-1 lg:mx-0 lg:mt-0 mb-3
+       max-w-[12rem] lg:max-w-none overflow-hidden rounded-xl active:scale-95"> <div class="absolute transition pointer-events-none group-hover:bg-black/30 group-active:bg-black/50
+        w-full h-full z-50 flex items-center justify-center"> <svg width="1.13em" height="1em" class="transition opacity-0 scale-90 group-hover:scale-100 group-hover:opacity-100 text-white text-5xl" data-icon="fa6-regular:address-card">   <symbol id="ai:fa6-regular:address-card" viewBox="0 0 576 512"><path fill="currentColor" d="M512 80c8.8 0 16 7.2 16 16v320c0 8.8-7.2 16-16 16H64c-8.8 0-16-7.2-16-16V96c0-8.8 7.2-16 16-16zM64 32C28.7 32 0 60.7 0 96v320c0 35.3 28.7 64 64 64h448c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64zm144 224a64 64 0 1 0 0-128a64 64 0 1 0 0 128m-32 32c-44.2 0-80 35.8-80 80c0 8.8 7.2 16 16 16h192c8.8 0 16-7.2 16-16c0-44.2-35.8-80-80-80zm200-144c-13.3 0-24 10.7-24 24s10.7 24 24 24h80c13.3 0 24-10.7 24-24s-10.7-24-24-24zm0 96c-13.3 0-24 10.7-24 24s10.7 24 24 24h80c13.3 0 24-10.7 24-24s-10.7-24-24-24z"/></symbol><use href="#ai:fa6-regular:address-card"></use>  </svg> </div> <div class="mx-auto lg:w-full h-full lg:mt-0  overflow-hidden relative"> <div class="transition absolute inset-0 dark:bg-black/10 bg-opacity-50 pointer-events-none"></div> <img src="/_astro/demo-avatar.CxcI0ivM_1nbuVe.webp" alt="Profile Image of the Author" style="object-position: center" loading="lazy" decoding="async" fetchpriority="auto" width="512" height="512" class="w-full h-full object-cover">  </div> </a> <div class="px-2"> <div class="font-bold text-xl text-center mb-1 dark:text-neutral-50 transition">phantom9999</div> <div class="h-1 w-5 bg-[var(--primary)] mx-auto rounded-full mb-2 transition"></div> <div class="text-center text-neutral-400 mb-2.5 transition">C++ / 搜广推 / 模型推理 / AI 工具实践</div> <div class="flex flex-wrap gap-2 justify-center mb-1">  <a rel="me" aria-label="GitHub" href="https://github.com/phantom9999" target="_blank" class="btn-regular rounded-lg h-10 gap-2 px-3 font-bold active:scale-95"> <svg width="0.97em" height="1em" class="text-[1.5rem]" data-icon="fa6-brands:github">   <symbol id="ai:fa6-brands:github" viewBox="0 0 496 512"><path fill="currentColor" d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6c-3.3.3-5.6-1.3-5.6-3.6c0-2 2.3-3.6 5.2-3.6c3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9c2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9c.3 2 2.9 3.3 5.9 2.6c2.9-.7 4.9-2.6 4.6-4.6c-.3-1.9-3-3.2-5.9-2.9M244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2c12.8 2.3 17.3-5.6 17.3-12.1c0-6.2-.3-40.4-.3-61.4c0 0-70 15-84.7-29.8c0 0-11.4-29.1-27.8-36.6c0 0-22.9-15.7 1.6-15.4c0 0 24.9 2 38.6 25.8c21.9 38.6 58.6 27.5 72.9 20.9c2.3-16 8.8-27.1 16-33.7c-55.9-6.2-112.3-14.3-112.3-110.5c0-27.5 7.6-41.3 23.6-58.9c-2.6-6.5-11.1-33.3 2.6-67.9c20.9-6.5 69 27 69 27c20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27c13.7 34.7 5.2 61.4 2.6 67.9c16 17.7 25.8 31.5 25.8 58.9c0 96.5-58.9 104.2-114.8 110.5c9.2 7.9 17 22.9 17 46.4c0 33.7-.3 75.4-.3 83.6c0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252C496 113.3 383.5 8 244.8 8M97.2 352.9c-1.3 1-1 3.3.7 5.2c1.6 1.6 3.9 2.3 5.2 1c1.3-1 1-3.3-.7-5.2c-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9c1.6 1 3.6.7 4.3-.7c.7-1.3-.3-2.9-2.3-3.9c-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2c2.3 2.3 5.2 2.6 6.5 1c1.3-1.3.7-4.3-1.3-6.2c-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2c-1.4-2.3-4-3.3-5.6-2"/></symbol><use href="#ai:fa6-brands:github"></use>  </svg> GitHub </a> </div> </div> </div> </div> <div id="sidebar-sticky" class="transition-all duration-700 flex flex-col w-full gap-4 top-4 sticky top-4"> <widget-layout data-id="categories" data-is-collapsed="true" class="pb-4 card-base onload-animation" style="animation-delay: 150ms; --collapsedHeight: 7.5rem;" data-astro-cid-ucso7hve="true"> <div class="font-bold transition text-lg text-neutral-900 dark:text-neutral-100 relative ml-8 mt-4 mb-2
+        before:w-1 before:h-4 before:rounded-md before:bg-[var(--primary)]
+        before:absolute before:left-[-16px] before:top-[5.5px]" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">分类</div> <div id="categories" class="collapse-wrapper px-4 overflow-hidden collapsed" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <a href="/archive/?category=ai" aria-label="View all posts in the ai category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> ai </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 6 </div> </div> </button> </a><a href="/archive/?category=cpp-devel" aria-label="View all posts in the cpp-devel category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> cpp-devel </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 20 </div> </div> </button> </a><a href="/archive/?category=essay" aria-label="View all posts in the essay category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> essay </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 8 </div> </div> </button> </a><a href="/archive/?category=inference" aria-label="View all posts in the inference category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> inference </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 14 </div> </div> </button> </a><a href="/archive/?category=nodejs" aria-label="View all posts in the nodejs category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> nodejs </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 5 </div> </div> </button> </a><a href="/archive/?category=tools" aria-label="View all posts in the tools category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> tools </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 1 </div> </div> </button> </a> </div> <div class="expand-btn px-4 -mb-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <button class="btn-plain rounded-lg w-full h-9" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <div class="text-[var(--primary)] flex items-center justify-center gap-2 -translate-x-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <svg width="1em" height="1em" class="text-[1.75rem]" data-astro-cid-ucso7hve="true" data-icon="material-symbols:more-horiz">   <symbol id="ai:material-symbols:more-horiz" viewBox="0 0 24 24"><path fill="currentColor" d="M6 14q-.825 0-1.412-.587T4 12t.588-1.412T6 10t1.413.588T8 12t-.587 1.413T6 14m6 0q-.825 0-1.412-.587T10 12t.588-1.412T12 10t1.413.588T14 12t-.587 1.413T12 14m6 0q-.825 0-1.412-.587T16 12t.588-1.412T18 10t1.413.588T20 12t-.587 1.413T18 14"/></symbol><use href="#ai:material-symbols:more-horiz"></use>  </svg> 更多 </div> </button> </div> </widget-layout>  <script type="module">class d extends HTMLElement{constructor(){if(super(),this.dataset.isCollapsed!=="true")return;const e=this.dataset.id,t=this.querySelector(".expand-btn"),s=this.querySelector(`#${e}`);t.addEventListener("click",()=>{s.classList.remove("collapsed"),t.classList.add("hidden")})}}customElements.get("widget-layout")||customElements.define("widget-layout",d);</script> <widget-layout data-id="tags" data-is-collapsed="true" class="pb-4 card-base onload-animation" style="animation-delay: 200ms; --collapsedHeight: 7.5rem;" data-astro-cid-ucso7hve="true"> <div class="font-bold transition text-lg text-neutral-900 dark:text-neutral-100 relative ml-8 mt-4 mb-2
+        before:w-1 before:h-4 before:rounded-md before:bg-[var(--primary)]
+        before:absolute before:left-[-16px] before:top-[5.5px]" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">标签</div> <div id="tags" class="collapse-wrapper px-4 overflow-hidden collapsed" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">  <div class="flex gap-2 flex-wrap"> <a href="/archive/?tag=abseil" aria-label="View all posts with the abseil tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  abseil </a><a href="/archive/?tag=agent" aria-label="View all posts with the agent tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  agent </a><a href="/archive/?tag=Agent" aria-label="View all posts with the Agent tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Agent </a><a href="/archive/?tag=AI" aria-label="View all posts with the AI tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AI </a><a href="/archive/?tag=ai-infra" aria-label="View all posts with the ai-infra tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  ai-infra </a><a href="/archive/?tag=ai-memory" aria-label="View all posts with the ai-memory tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  ai-memory </a><a href="/archive/?tag=AI%E5%86%99%E4%BD%9C" aria-label="View all posts with the AI写作 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AI写作 </a><a href="/archive/?tag=antigravity" aria-label="View all posts with the antigravity tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  antigravity </a><a href="/archive/?tag=AOTInductor" aria-label="View all posts with the AOTInductor tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AOTInductor </a><a href="/archive/?tag=apollo" aria-label="View all posts with the apollo tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  apollo </a><a href="/archive/?tag=asio" aria-label="View all posts with the asio tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  asio </a><a href="/archive/?tag=Beam%20Search" aria-label="View all posts with the Beam Search tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Beam Search </a><a href="/archive/?tag=boost" aria-label="View all posts with the boost tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  boost </a><a href="/archive/?tag=brpc" aria-label="View all posts with the brpc tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  brpc </a><a href="/archive/?tag=bthread" aria-label="View all posts with the bthread tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  bthread </a><a href="/archive/?tag=c%2B%2B" aria-label="View all posts with the c++ tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  c++ </a><a href="/archive/?tag=C%2B%2B" aria-label="View all posts with the C++ tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  C++ </a><a href="/archive/?tag=Cache" aria-label="View all posts with the Cache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Cache </a><a href="/archive/?tag=clash" aria-label="View all posts with the clash tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  clash </a><a href="/archive/?tag=clash-verge" aria-label="View all posts with the clash-verge tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  clash-verge </a><a href="/archive/?tag=claude-code" aria-label="View all posts with the claude-code tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  claude-code </a><a href="/archive/?tag=Claude-Code" aria-label="View all posts with the Claude-Code tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Claude-Code </a><a href="/archive/?tag=claude-mem" aria-label="View all posts with the claude-mem tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  claude-mem </a><a href="/archive/?tag=CLion" aria-label="View all posts with the CLion tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  CLion </a><a href="/archive/?tag=cmake" aria-label="View all posts with the cmake tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  cmake </a><a href="/archive/?tag=concurrent" aria-label="View all posts with the concurrent tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  concurrent </a><a href="/archive/?tag=concurrent-hashmap" aria-label="View all posts with the concurrent-hashmap tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  concurrent-hashmap </a><a href="/archive/?tag=Context-Engineering" aria-label="View all posts with the Context-Engineering tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Context-Engineering </a><a href="/archive/?tag=cpp" aria-label="View all posts with the cpp tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  cpp </a><a href="/archive/?tag=CPU" aria-label="View all posts with the CPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  CPU </a><a href="/archive/?tag=CUDA" aria-label="View all posts with the CUDA tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  CUDA </a><a href="/archive/?tag=dag" aria-label="View all posts with the dag tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  dag </a><a href="/archive/?tag=daytona" aria-label="View all posts with the daytona tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  daytona </a><a href="/archive/?tag=Dify" aria-label="View all posts with the Dify tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Dify </a><a href="/archive/?tag=Distributed" aria-label="View all posts with the Distributed tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Distributed </a><a href="/archive/?tag=dlopen" aria-label="View all posts with the dlopen tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  dlopen </a><a href="/archive/?tag=docker" aria-label="View all posts with the docker tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  docker </a><a href="/archive/?tag=e2b" aria-label="View all posts with the e2b tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  e2b </a><a href="/archive/?tag=Embedding" aria-label="View all posts with the Embedding tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Embedding </a><a href="/archive/?tag=fast25" aria-label="View all posts with the fast25 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  fast25 </a><a href="/archive/?tag=fiber" aria-label="View all posts with the fiber tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  fiber </a><a href="/archive/?tag=firecracker" aria-label="View all posts with the firecracker tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  firecracker </a><a href="/archive/?tag=folly" aria-label="View all posts with the folly tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  folly </a><a href="/archive/?tag=github%20pages" aria-label="View all posts with the github pages tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  github pages </a><a href="/archive/?tag=glog" aria-label="View all posts with the glog tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  glog </a><a href="/archive/?tag=google" aria-label="View all posts with the google tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  google </a><a href="/archive/?tag=GPU" aria-label="View all posts with the GPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  GPU </a><a href="/archive/?tag=graph%20engine" aria-label="View all posts with the graph engine tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  graph engine </a><a href="/archive/?tag=grpc" aria-label="View all posts with the grpc tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  grpc </a><a href="/archive/?tag=gvisor" aria-label="View all posts with the gvisor tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  gvisor </a><a href="/archive/?tag=hexo" aria-label="View all posts with the hexo tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  hexo </a><a href="/archive/?tag=hiredis" aria-label="View all posts with the hiredis tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  hiredis </a><a href="/archive/?tag=HNSW" aria-label="View all posts with the HNSW tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  HNSW </a><a href="/archive/?tag=javascript" aria-label="View all posts with the javascript tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  javascript </a><a href="/archive/?tag=jemalloc" aria-label="View all posts with the jemalloc tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  jemalloc </a><a href="/archive/?tag=jeprof" aria-label="View all posts with the jeprof tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  jeprof </a><a href="/archive/?tag=Jetbrains" aria-label="View all posts with the Jetbrains tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Jetbrains </a><a href="/archive/?tag=js" aria-label="View all posts with the js tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  js </a><a href="/archive/?tag=kvcache" aria-label="View all posts with the kvcache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  kvcache </a><a href="/archive/?tag=lib" aria-label="View all posts with the lib tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  lib </a><a href="/archive/?tag=llm-serving" aria-label="View all posts with the llm-serving tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  llm-serving </a><a href="/archive/?tag=logging" aria-label="View all posts with the logging tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  logging </a><a href="/archive/?tag=lru-cache" aria-label="View all posts with the lru-cache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  lru-cache </a><a href="/archive/?tag=mcp" aria-label="View all posts with the mcp tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  mcp </a><a href="/archive/?tag=memory%20leak" aria-label="View all posts with the memory leak tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  memory leak </a><a href="/archive/?tag=microvm" aria-label="View all posts with the microvm tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  microvm </a><a href="/archive/?tag=model" aria-label="View all posts with the model tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  model </a><a href="/archive/?tag=mooncake" aria-label="View all posts with the mooncake tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  mooncake </a><a href="/archive/?tag=MPI" aria-label="View all posts with the MPI tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  MPI </a><a href="/archive/?tag=Multi-GPU" aria-label="View all posts with the Multi-GPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Multi-GPU </a><a href="/archive/?tag=nodejs" aria-label="View all posts with the nodejs tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  nodejs </a><a href="/archive/?tag=NVEmbeddingCache" aria-label="View all posts with the NVEmbeddingCache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  NVEmbeddingCache </a><a href="/archive/?tag=NVIDIA" aria-label="View all posts with the NVIDIA tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  NVIDIA </a><a href="/archive/?tag=NVLink" aria-label="View all posts with the NVLink tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  NVLink </a><a href="/archive/?tag=pd-disaggregation" aria-label="View all posts with the pd-disaggregation tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  pd-disaggregation </a><a href="/archive/?tag=php" aria-label="View all posts with the php tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  php </a><a href="/archive/?tag=php-devel" aria-label="View all posts with the php-devel tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  php-devel </a><a href="/archive/?tag=PlantCV" aria-label="View all posts with the PlantCV tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  PlantCV </a><a href="/archive/?tag=Plugin" aria-label="View all posts with the Plugin tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Plugin </a><a href="/archive/?tag=projector" aria-label="View all posts with the projector tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  projector </a><a href="/archive/?tag=protobuf" aria-label="View all posts with the protobuf tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  protobuf </a><a href="/archive/?tag=PyTorch" aria-label="View all posts with the PyTorch tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  PyTorch </a><a href="/archive/?tag=queue" aria-label="View all posts with the queue tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  queue </a><a href="/archive/?tag=RAG" aria-label="View all posts with the RAG tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  RAG </a><a href="/archive/?tag=rdma" aria-label="View all posts with the rdma tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  rdma </a><a href="/archive/?tag=redis" aria-label="View all posts with the redis tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  redis </a><a href="/archive/?tag=Redis" aria-label="View all posts with the Redis tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Redis </a><a href="/archive/?tag=redis_plus_plus" aria-label="View all posts with the redis_plus_plus tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  redis_plus_plus </a><a href="/archive/?tag=RocksDB" aria-label="View all posts with the RocksDB tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  RocksDB </a><a href="/archive/?tag=sandbox" aria-label="View all posts with the sandbox tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  sandbox </a><a href="/archive/?tag=saved%20model" aria-label="View all posts with the saved model tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  saved model </a><a href="/archive/?tag=serving" aria-label="View all posts with the serving tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  serving </a><a href="/archive/?tag=spdlog" aria-label="View all posts with the spdlog tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  spdlog </a><a href="/archive/?tag=spin%20lock" aria-label="View all posts with the spin lock tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  spin lock </a><a href="/archive/?tag=strategy%20server" aria-label="View all posts with the strategy server tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  strategy server </a><a href="/archive/?tag=swiss-table" aria-label="View all posts with the swiss-table tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  swiss-table </a><a href="/archive/?tag=Table" aria-label="View all posts with the Table tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Table </a><a href="/archive/?tag=taskflow" aria-label="View all posts with the taskflow tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  taskflow </a><a href="/archive/?tag=tbb" aria-label="View all posts with the tbb tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  tbb </a><a href="/archive/?tag=tensorflow" aria-label="View all posts with the tensorflow tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  tensorflow </a><a href="/archive/?tag=tensorRT" aria-label="View all posts with the tensorRT tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  tensorRT </a><a href="/archive/?tag=triton" aria-label="View all posts with the triton tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  triton </a><a href="/archive/?tag=unite.vim" aria-label="View all posts with the unite.vim tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  unite.vim </a><a href="/archive/?tag=UVM" aria-label="View all posts with the UVM tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  UVM </a><a href="/archive/?tag=v8" aria-label="View all posts with the v8 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  v8 </a><a href="/archive/?tag=vim" aria-label="View all posts with the vim tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  vim </a><a href="/archive/?tag=vim%E6%8F%92%E4%BB%B6" aria-label="View all posts with the vim插件 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  vim插件 </a><a href="/archive/?tag=vim%E9%85%8D%E7%BD%AE" aria-label="View all posts with the vim配置 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  vim配置 </a><a href="/archive/?tag=yaf" aria-label="View all posts with the yaf tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  yaf </a><a href="/archive/?tag=YOLO" aria-label="View all posts with the YOLO tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  YOLO </a><a href="/archive/?tag=%E4%B8%8A%E4%B8%8B%E6%96%87%E5%88%87%E6%8D%A2" aria-label="View all posts with the 上下文切换 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  上下文切换 </a><a href="/archive/?tag=%E4%BB%A3%E7%90%86" aria-label="View all posts with the 代理 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  代理 </a><a href="/archive/?tag=%E4%BC%98%E5%8C%96" aria-label="View all posts with the 优化 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  优化 </a><a href="/archive/?tag=%E4%BD%9C%E7%89%A9%E8%A1%A8%E5%9E%8B" aria-label="View all posts with the 作物表型 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  作物表型 </a><a href="/archive/?tag=%E5%85%B3%E9%94%AE%E8%AF%8D%E7%94%9F%E6%88%90" aria-label="View all posts with the 关键词生成 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  关键词生成 </a><a href="/archive/?tag=%E5%86%9C%E5%AD%A6" aria-label="View all posts with the 农学 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  农学 </a><a href="/archive/?tag=%E5%8D%8F%E7%A8%8B" aria-label="View all posts with the 协程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  协程 </a><a href="/archive/?tag=%E5%8D%9A%E5%AE%A2" aria-label="View all posts with the 博客 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  博客 </a><a href="/archive/?tag=%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA" aria-label="View all posts with the 博客搭建 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  博客搭建 </a><a href="/archive/?tag=%E5%90%91%E9%87%8F%E5%8F%AC%E5%9B%9E" aria-label="View all posts with the 向量召回 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  向量召回 </a><a href="/archive/?tag=%E5%9B%A2%E9%98%9F%E9%83%A8%E7%BD%B2" aria-label="View all posts with the 团队部署 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  团队部署 </a><a href="/archive/?tag=%E5%9F%BA%E7%A1%80%E5%BA%93" aria-label="View all posts with the 基础库 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  基础库 </a><a href="/archive/?tag=%E5%A4%9AGPU" aria-label="View all posts with the 多GPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  多GPU </a><a href="/archive/?tag=%E5%A4%A7%E6%A8%A1%E5%9E%8B" aria-label="View all posts with the 大模型 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  大模型 </a><a href="/archive/?tag=%E5%B9%B6%E5%8F%91" aria-label="View all posts with the 并发 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  并发 </a><a href="/archive/?tag=%E5%B9%B6%E5%8F%91%E6%95%B0%E6%8D%AE%E7%BB%93%E6%9E%84" aria-label="View all posts with the 并发数据结构 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  并发数据结构 </a><a href="/archive/?tag=%E5%BC%82%E6%AD%A5%E7%BC%96%E7%A8%8B" aria-label="View all posts with the 异步编程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  异步编程 </a><a href="/archive/?tag=%E6%8E%A8%E7%90%86" aria-label="View all posts with the 推理 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  推理 </a><a href="/archive/?tag=%E6%8E%A8%E8%8D%90%E7%B3%BB%E7%BB%9F" aria-label="View all posts with the 推荐系统 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  推荐系统 </a><a href="/archive/?tag=%E6%99%BA%E6%85%A7%E5%86%9C%E4%B8%9A" aria-label="View all posts with the 智慧农业 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  智慧农业 </a><a href="/archive/?tag=%E6%A8%A1%E5%9E%8B" aria-label="View all posts with the 模型 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  模型 </a><a href="/archive/?tag=%E7%94%9F%E6%88%90%E5%BC%8F%E5%8F%AC%E5%9B%9E" aria-label="View all posts with the 生成式召回 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  生成式召回 </a><a href="/archive/?tag=%E7%94%A8%E6%88%B7%E6%80%81%E7%BA%BF%E7%A8%8B" aria-label="View all posts with the 用户态线程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  用户态线程 </a><a href="/archive/?tag=%E7%9F%A5%E8%AF%86%E5%BA%93" aria-label="View all posts with the 知识库 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  知识库 </a><a href="/archive/?tag=%E7%A7%81%E6%9C%89%E9%83%A8%E7%BD%B2" aria-label="View all posts with the 私有部署 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  私有部署 </a><a href="/archive/?tag=%E7%A7%91%E7%A0%94" aria-label="View all posts with the 科研 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  科研 </a><a href="/archive/?tag=%E7%BA%A4%E7%A8%8B" aria-label="View all posts with the 纤程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  纤程 </a><a href="/archive/?tag=%E7%BA%BF%E7%A8%8B%E6%B1%A0" aria-label="View all posts with the 线程池 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  线程池 </a><a href="/archive/?tag=%E7%BD%91%E7%BB%9C%E7%BC%96%E7%A8%8B" aria-label="View all posts with the 网络编程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  网络编程 </a><a href="/archive/?tag=%E8%87%AA%E6%97%8B%E9%94%81" aria-label="View all posts with the 自旋锁 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  自旋锁 </a><a href="/archive/?tag=%E8%A7%A3%E7%A0%81%E7%AD%96%E7%95%A5" aria-label="View all posts with the 解码策略 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  解码策略 </a><a href="/archive/?tag=%E8%BF%9C%E7%A8%8B%E9%85%8D%E7%BD%AE" aria-label="View all posts with the 远程配置 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  远程配置 </a> </div>  </div> <div class="expand-btn px-4 -mb-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <button class="btn-plain rounded-lg w-full h-9" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <div class="text-[var(--primary)] flex items-center justify-center gap-2 -translate-x-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <svg width="1em" height="1em" viewBox="0 0 24 24" class="text-[1.75rem]" data-astro-cid-ucso7hve="true" data-icon="material-symbols:more-horiz">   <use href="#ai:material-symbols:more-horiz"></use>  </svg> 更多 </div> </button> </div> </widget-layout>   </div> </div> <main id="swup-container" class="transition-swup-fade col-span-2 lg:col-span-1 overflow-hidden"> <div id="content-wrapper" class="onload-animation"> <!-- the overflow-hidden here prevent long text break the layout--> <!-- make id different from windows.swup global property -->   <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative mb-4"> <div id="post-container" class="card-base z-10 px-6 md:px-9 pt-6 pb-4 relative w-full "> <!-- word count and reading time --> <div class="flex flex-row text-black/30 dark:text-white/30 gap-5 mb-3 transition onload-animation"> <div class="flex flex-row items-center"> <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"> <svg width="1em" height="1em" data-icon="material-symbols:notes-rounded">   <symbol id="ai:material-symbols:notes-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M4 18q-.425 0-.712-.288T3 17t.288-.712T4 16h10q.425 0 .713.288T15 17t-.288.713T14 18zm0-5q-.425 0-.712-.288T3 12t.288-.712T4 11h16q.425 0 .713.288T21 12t-.288.713T20 13zm0-5q-.425 0-.712-.288T3 7t.288-.712T4 6h16q.425 0 .713.288T21 7t-.288.713T20 8z"/></symbol><use href="#ai:material-symbols:notes-rounded"></use>  </svg> </div> <div class="text-sm">7783  字</div> </div> <div class="flex flex-row items-center"> <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"> <svg width="1em" height="1em" data-icon="material-symbols:schedule-outline-rounded">   <symbol id="ai:material-symbols:schedule-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M13 11.6V8q0-.425-.288-.712T12 7t-.712.288T11 8v3.975q0 .2.075.388t.225.337l3.3 3.3q.275.275.7.275T16 16t.275-.7t-.275-.7zM12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22m0-2q3.325 0 5.663-2.337T20 12t-2.337-5.663T12 4T6.337 6.338T4 12t2.338 5.663T12 20"/></symbol><use href="#ai:material-symbols:schedule-outline-rounded"></use>  </svg> </div> <div class="text-sm"> 39  分钟 </div> </div> </div> <!-- title --> <div class="relative onload-animation"> <div data-pagefind-body data-pagefind-weight="10" data-pagefind-meta="title" class="transition w-full block font-bold mb-3
+                    text-3xl md:text-[2.25rem]/[2.75rem]
+                    text-black/90 dark:text-white/90
+                    md:before:w-1 before:h-5 before:rounded-md before:bg-[var(--primary)]
+                    before:absolute before:top-[0.75rem] before:left-[-1.125rem]
+                "> Mooncake：以 KVCache 为中心的分离式 LLM 推理架构 </div> </div> <!-- metadata --> <div class="onload-animation"> <div class="flex flex-wrap text-neutral-500 dark:text-neutral-400 items-center gap-4 gap-x-4 gap-y-2 mb-5"> <!-- publish date --> <div class="flex items-center"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:calendar-today-outline-rounded">   <symbol id="ai:material-symbols:calendar-today-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M5 22q-.825 0-1.412-.587T3 20V6q0-.825.588-1.412T5 4h1V3q0-.425.288-.712T7 2t.713.288T8 3v1h8V3q0-.425.288-.712T17 2t.713.288T18 3v1h1q.825 0 1.413.588T21 6v14q0 .825-.587 1.413T19 22zm0-2h14V10H5zM5 8h14V6H5zm0 0V6z"/></symbol><use href="#ai:material-symbols:calendar-today-outline-rounded"></use>  </svg> </div> <span class="text-50 text-sm font-medium">2026-12-07</span> </div> <!-- update date -->  <!-- categories --> <div class="flex items-center"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:book-2-outline-rounded">   <symbol id="ai:material-symbols:book-2-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M6 15.325q.35-.175.725-.25T7.5 15H8V4h-.5q-.625 0-1.062.438T6 5.5zM10 15h8V4h-8zm-4 .325V4zM7.5 22q-1.45 0-2.475-1.025T4 18.5v-13q0-1.45 1.025-2.475T7.5 2H18q.825 0 1.413.587T20 4v12.525q0 .2-.162.363t-.588.362q-.35.175-.55.5t-.2.75t.2.763t.55.487t.55.413t.2.562v.25q0 .425-.288.725T19 22zm0-2h9.325q-.15-.35-.237-.712T16.5 18.5q0-.4.075-.775t.25-.725H7.5q-.65 0-1.075.438T6 18.5q0 .65.425 1.075T7.5 20"/></symbol><use href="#ai:material-symbols:book-2-outline-rounded"></use>  </svg> </div> <div class="flex flex-row flex-nowrap items-center"> <a href="/archive/?category=inference" aria-label="View all posts in the inference category" class="link-lg transition text-50 text-sm font-medium
+                            hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> inference </a> </div> </div> <!-- tags --> <div class="items-center flex"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:tag-rounded">   <symbol id="ai:material-symbols:tag-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="m9 16l-.825 3.275q-.075.325-.325.525t-.6.2q-.475 0-.775-.375T6.3 18.8L7 16H4.275q-.5 0-.8-.387T3.3 14.75q.075-.35.35-.55t.625-.2H7.5l1-4H5.775q-.5 0-.8-.387T4.8 8.75q.075-.35.35-.55t.625-.2H9l.825-3.275Q9.9 4.4 10.15 4.2t.6-.2q.475 0 .775.375t.175.825L11 8h4l.825-3.275q.075-.325.325-.525t.6-.2q.475 0 .775.375t.175.825L17 8h2.725q.5 0 .8.387t.175.863q-.075.35-.35.55t-.625.2H16.5l-1 4h2.725q.5 0 .8.388t.175.862q-.075.35-.35.55t-.625.2H15l-.825 3.275q-.075.325-.325.525t-.6.2q-.475 0-.775-.375T12.3 18.8L13 16zm.5-2h4l1-4h-4z"/></symbol><use href="#ai:material-symbols:tag-rounded"></use>  </svg> </div> <div class="flex flex-row flex-nowrap items-center"> <div class="hidden mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=mooncake" aria-label="View all posts with the mooncake tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> mooncake </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=kvcache" aria-label="View all posts with the kvcache tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> kvcache </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=pd-disaggregation" aria-label="View all posts with the pd-disaggregation tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> pd-disaggregation </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=llm-serving" aria-label="View all posts with the llm-serving tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> llm-serving </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=rdma" aria-label="View all posts with the rdma tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> rdma </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=fast25" aria-label="View all posts with the fast25 tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> fast25 </a>  </div> </div> </div> <div class="border-[var(--line-divider)] border-dashed border-b-[1px] mb-5"></div> </div> <!-- always show cover as long as it has one -->  <div data-pagefind-body class="prose dark:prose-invert prose-base !max-w-none custom-md mb-6 markdown-content onload-animation"> <!--<div class="prose dark:prose-invert max-w-none custom-md">--> <!--<div class="max-w-none custom-md">-->  <section><h1 id="引言用存储换计算">引言：用存储换计算<a class="anchor" href="#引言用存储换计算"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p>大模型推理的常规优化思路，大多围绕“如何把计算压得更快”展开：更好的 kernel、更高的 MFU、更激进的量化。Mooncake 换了一个角度：<strong>把集群里闲置的 CPU 内存、SSD 和网卡组织成一个全局 KVCache 池，让 Prefill 尽量不再重复计算相同的前缀</strong>。</p><p>这就是论文标题里的 <em>Trading More Storage for Less Computation</em>——用更多的存储，换更少的计算。</p><p>Mooncake 是月之暗面（Moonshot AI）为 Kimi 打造的生产级推理平台，相关论文发表在 FAST’25，并获得 <strong>Erik Riedel Best Paper Award</strong>。它也是开源项目 <a href="https://github.com/kvcache-ai/Mooncake"><code>kvcache-ai/Mooncake</code></a> 的核心思想来源，后来逐渐演化为一套面向分离式推理的通信与存储基础设施。</p><blockquote class="admonition bdm-note"><span class="bdm-title"><div>先看几个数字</div></span><ul>
+<li>在满足 TTFT/TBT SLO 的前提下，有效请求容量相比基线提升 <strong>59%–498%</strong>；</li>
+<li>生产集群上，A800 集群多承载 <strong>115%</strong> 请求，H800 集群多承载 <strong>107%</strong>；</li>
+<li>全局缓存池的命中率最高达到等容量本地缓存的 <strong>2.36 倍</strong>，最多减少 <strong>48%</strong> 的 Prefill 计算；</li>
+<li>部署规模达数千节点，每天处理超过 <strong>1000 亿 token</strong>。</li>
+</ul></blockquote><p>本文从功能、整体架构和底层原理三个层次拆解 Mooncake，并讨论它的设计权衡与适用边界。</p><hr></section>
+<section><h1 id="1-背景prefill-与-decode-为什么必须分开">1. 背景：Prefill 与 Decode 为什么必须分开<a class="anchor" href="#1-背景prefill-与-decode-为什么必须分开"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="11-两个阶段的负载特征完全不同">1.1 两个阶段的负载特征完全不同<a class="anchor" href="#11-两个阶段的负载特征完全不同"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>LLM 推理分为两个阶段：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>阶段</th><th>做什么</th><th>计算特征</th><th>主要瓶颈</th><th>关键指标</th></tr></thead><tbody><tr><td><strong>Prefill</strong></td><td>并行处理整个 prompt，生成首 token 和所有 prompt token 的 KV</td><td>大矩阵乘为主，token 间高度并行</td><td>GPU 算力（compute-bound）</td><td>TTFT（首 token 延迟）</td></tr><tr><td><strong>Decode</strong></td><td>逐 token 自回归，每步读取历史 KV</td><td>矩阵向量乘为主，串行推进</td><td>HBM 带宽（memory-bound）</td><td>TBT（每 token 延迟）</td></tr></tbody></table><p>用 roofline 的视角看，Prefill 的算术强度大约是 <code>O(L)</code>（每个权重被 <code>L</code> 个 token 复用），而 Decode 每生成一个 token 都要把模型权重完整读一遍，算术强度接近常数。于是：</p><ul>
+<li>Prefill 希望<strong>大 batch、高并行</strong>，把 GPU 算力吃满；</li>
+<li>Decode 希望<strong>低延迟、小 batch</strong>，否则 TBT 会超标；</li>
+<li>两者混在同一张卡上，会互相干扰：长 prompt 的 Prefill 阻塞 Decode，Decode 的显存又挤占 Prefill 的 KV 空间。</li>
+</ul></section><section><h2 id="12-混跑带来的三种浪费">1.2 混跑带来的三种浪费<a class="anchor" href="#12-混跑带来的三种浪费"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><ol>
+<li><strong>算力浪费</strong>：Decode 阶段 GPU 算力大量闲置，却占着 SM；</li>
+<li><strong>SLO 互相伤害</strong>：Prefill 的长请求让 Decode 的 TBT 抖动，Decode 的常驻又让 Prefill 的 TTFT 变长；</li>
+<li><strong>缓存浪费</strong>：每个实例只能复用自己 GPU/DRAM 里的前缀缓存，跨实例的相同前缀会被反复计算。</li>
+</ol></section><section><h2 id="13-pd-分离解决了什么又带来了什么">1.3 PD 分离解决了什么，又带来了什么<a class="anchor" href="#13-pd-分离解决了什么又带来了什么"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>DistServe、Splitwise 等工作已经提出 <strong>Prefill/Decode 分离（PD disaggregation）</strong>：把两个阶段放到不同的 GPU 池里，独立扩缩容、独立调度、独立选择硬件。这解决了混跑干扰，但也引入了新问题：</p><ul>
+<li>Prefill 产生的 KVCache 必须传到 Decode 节点，<strong>传输开销</strong>不可忽略；</li>
+<li>前缀缓存被切碎到各个实例，<strong>跨实例复用</strong>变得更难；</li>
+<li>调度从“单机 batch 问题”变成“全局路由 + 缓存 + 网络”的联合优化问题。</li>
+</ul><p>Mooncake 的关键判断是：<strong>PD 分离只是手段，KVCache 的全局化才是核心</strong>。如果 KVCache 能在集群范围内被寻址、复用和迁移，那么 Prefill 的算力就不再由“请求落在哪张卡”决定，而由“缓存里有没有这段前缀”决定。</p><hr></section></section>
+<section><h1 id="2-mooncake-提供了哪些能力">2. Mooncake 提供了哪些能力<a class="anchor" href="#2-mooncake-提供了哪些能力"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p>在进入架构之前，先列出 Mooncake 对外呈现的核心功能：</p><ul>
+<li><strong>PD / EPD 分离部署</strong>：Prefill、Decode（以及多模态场景下的 Encoder）独立成池，按阶段扩缩容；</li>
+<li><strong>全局 KVCache 池</strong>：把集群中闲置的 DRAM、SSD 组织成分布式缓存，跨实例共享前缀；</li>
+<li><strong>缓存感知路由</strong>：调度器根据前缀命中长度、队列长度、传输开销选择 Prefill 实例；</li>
+<li><strong>长上下文优化</strong>：Chunked Pipeline Parallelism（CPP）与 layer-wise prefill，降低长 prompt 的 TTFT；</li>
+<li><strong>过载保护</strong>：基于预测的早拒绝（Early Rejection），在 Prefill 之前就拒绝必然超时的请求；</li>
+<li><strong>高性能数据传输</strong>：基于 RDMA / GPUDirect 的零拷贝传输引擎，支持多网卡聚合与故障切换；</li>
+<li><strong>多框架、多硬件集成</strong>：与 vLLM、SGLang、LMDeploy、TensorRT-LLM 等集成，支持 NVIDIA、AMD、昇腾等多种加速器。</li>
+</ul><hr></section>
+<section><h1 id="3-整体架构">3. 整体架构<a class="anchor" href="#3-整体架构"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="31-一张图">3.1 一张图<a class="anchor" href="#31-一张图"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><pre class="mermaid">flowchart TB
+    U["用户请求"] --> C["Conductor&#x3C;br/>全局调度器"]
+
+    subgraph PF["Prefill Pool"]
+        P1["Prefill 实例 A"]
+        P2["Prefill 实例 B"]
+    end
+
+    subgraph DC["Decode Pool"]
+        D1["Decode 实例 X"]
+        D2["Decode 实例 Y"]
+    end
+
+    subgraph KS["KVCache Pool"]
+        K1["GPU HBM&#x3C;br/>本地热 KV"]
+        K2["CPU DRAM&#x3C;br/>本地/远端缓存"]
+        K3["NVMe SSD&#x3C;br/>冷前缀"]
+        M["Store Master&#x3C;br/>元数据 / 放置 / 淘汰"]
+    end
+
+    C -->|"选择 Prefill 实例"| P1
+    C -->|"预选 Decode 实例"| D1
+    C &#x3C;-->|"前缀索引 / 负载"| M
+
+    P1 &#x3C;-->|"RDMA 读写 KV"| K2
+    D1 &#x3C;-->|"异步加载 KV"| K2
+    P1 -->|"layer-wise KV 传输"| D1
+
+    K1 --- K2
+    K2 --- K3
+    M --- K2</pre><p>可以把 Mooncake 分成四个平面：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>平面</th><th>组件</th><th>职责</th></tr></thead><tbody><tr><td><strong>调度面</strong></td><td>Conductor</td><td>全局前缀索引、负载感知、成本估算、准入控制</td></tr><tr><td><strong>计算面</strong></td><td>Prefill Pool / Decode Pool</td><td>执行 Prefill 与 Decode，维护本地 KV</td></tr><tr><td><strong>缓存面</strong></td><td>KVCache Pool + Store Master</td><td>跨节点 KV 的寻址、放置、复制、淘汰</td></tr><tr><td><strong>数据面</strong></td><td>Transfer Engine / Messenger</td><td>RDMA 零拷贝传输、多网卡聚合、故障切换</td></tr></tbody></table><p>这种“控制与数据分离”的设计很重要：Conductor 和 Store Master 只维护元数据，真正的大块 KV 数据由客户端通过 Transfer Engine 直接在源/目的 buffer 之间搬运，避免控制节点成为带宽瓶颈。</p></section><section><h2 id="32-组件职责">3.2 组件职责<a class="anchor" href="#32-组件职责"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="conductor全局调度器">Conductor：全局调度器<a class="anchor" href="#conductor全局调度器"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>Conductor 是 Mooncake 的“大脑”，负责：</p><ul>
+<li>维护每个 Prefill/Decode 实例的前缀缓存索引；</li>
+<li>估算每个候选实例的排队时间、Prefill 计算时间、KV 传输时间；</li>
+<li>在满足 TTFT/TBT SLO 的前提下，最大化有效吞吐（goodput）；</li>
+<li>做请求准入与早拒绝；</li>
+<li>预测缓存块的热度，指导复制与换出。</li>
+</ul><p>它不是简单的轮询负载均衡器，而是一个<strong>带预测的在线成本优化器</strong>。</p></section><section><h3 id="prefill-pool算力密集池">Prefill Pool：算力密集池<a class="anchor" href="#prefill-pool算力密集池"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>Prefill 实例负责：</p><ul>
+<li>从本地或远端加载命中的前缀 KV；</li>
+<li>对未命中的 token 做增量 Prefill；</li>
+<li>把新生成的 KV 写回缓存池，并以 layer-wise 方式流式传给 Decode；</li>
+<li>在长上下文场景下使用 CPP 把请求拆分到多个节点流水线处理。</li>
+</ul></section><section><h3 id="decode-pool延迟敏感池">Decode Pool：延迟敏感池<a class="anchor" href="#decode-pool延迟敏感池"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>Decode 实例负责：</p><ul>
+<li>接收 Prefill 传来的 KV，加入 continuous batching；</li>
+<li>逐 token 生成，保证 TBT SLO；</li>
+<li>在 Prefill 完成后做一次<strong>本地复核</strong>，确认当前负载仍能满足 TBT；</li>
+<li>如果复核失败，拒绝请求——这也意味着之前 Prefill 的计算被浪费了。</li>
+</ul></section><section><h3 id="kvcache-pool把内存和-ssd-变成缓存">KVCache Pool：把内存和 SSD 变成缓存<a class="anchor" href="#kvcache-pool把内存和-ssd-变成缓存"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>KVCache 以分页块（paged block）的形式存放在 CPU DRAM 中，热块可以留在 GPU HBM，冷块可以换出到 SSD。每个块带有基于内容与前缀的哈希，用于去重和前缀匹配。Store Master 负责元数据，客户端通过 Transfer Engine 直接读写数据。</p></section><section><h3 id="transfer-engine数据面">Transfer Engine：数据面<a class="anchor" href="#transfer-engine数据面"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>Transfer Engine 是嵌入在推理进程中的高性能传输库，负责：</p><ul>
+<li>RDMA / GPUDirect 零拷贝传输；</li>
+<li>多网卡带宽聚合与拓扑感知路径选择；</li>
+<li>大请求切片、异步完成、故障切换；</li>
+<li>为 Store、Prefill/Decode 传输、模型权重分发提供统一接口。</li>
+</ul></section></section><section><h2 id="33-一次请求的完整生命周期">3.3 一次请求的完整生命周期<a class="anchor" href="#33-一次请求的完整生命周期"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><pre class="mermaid">sequenceDiagram
+    participant U as 用户请求
+    participant C as Conductor
+    participant P as Prefill 节点
+    participant K as KVCache 池
+    participant D as Decode 节点
+
+    U->>C: prompt + SLO
+    C->>K: 查询前缀块命中
+    K-->>C: 命中长度 / 块位置
+    C->>P: 调度到最合适的 Prefill 实例
+    P->>K: RDMA 读取命中前缀的 KV
+    P->>P: 增量 Prefill（只算未命中部分）
+    P-->>D: layer-wise 流式传输新 KV
+    C->>D: 预选 Decode 实例
+    D->>D: 本地复核负载 + 加入 continuous batch
+    D-->>U: 流式输出 token
+    P->>K: 新 KV 写回缓存池（可选）</pre><p>展开成步骤：</p><ol>
+<li><strong>请求到达 Conductor</strong>：tokenize 后按固定块大小切分，计算块哈希链；</li>
+<li><strong>前缀查询</strong>：在全局索引中查找每个 Prefill 实例、每种存储介质上的最长可复用前缀；</li>
+<li><strong>选择 Prefill 实例</strong>：用成本模型估算 TTFT，选择“命中长 + 排队短 + 传输可接受”的实例；</li>
+<li><strong>预选 Decode 实例</strong>：Conductor 先选一个预计能满足 TBT 的 Decode 节点；</li>
+<li><strong>加载 + 增量 Prefill</strong>：Prefill 节点把远端命中的 KV 异步读入 HBM，只对未命中 token 做计算；</li>
+<li><strong>KV 传输</strong>：新生成的 KV 按层流式传给 Decode，同时写回缓存池供后续复用；</li>
+<li><strong>Decode 复核与生成</strong>：Decode 节点本地复核负载，通过后加入 batch 逐 token 生成；失败则返回 429。</li>
+</ol><p>这里有一个容易被忽略的细节：<strong>Prefill 计算的是“未命中的 token”，但新 token 的 attention 仍然要看到命中前缀的 KV</strong>。所以缓存命中减少的是前缀部分的 QKV 投影与 MLP 计算，而不是把整段上下文完全跳过。</p><hr></section></section>
+<section><h1 id="4-底层原理之一kvcache-池如何工作">4. 底层原理之一：KVCache 池如何工作<a class="anchor" href="#4-底层原理之一kvcache-池如何工作"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="41-分页块哈希与前缀匹配">4.1 分页、块哈希与前缀匹配<a class="anchor" href="#41-分页块哈希与前缀匹配"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Mooncake 借鉴了 PagedAttention 的分页思想，把 KV 切成固定大小的块。论文的生产 trace 使用 <strong>512 token</strong> 一块。每个块有一个哈希，哈希不是只对块内容做，而是<strong>把前缀哈希也串进来</strong>：</p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>h</mi><mi>i</mi></msub><mo>=</mo><mi>H</mi><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">(</mo><msub><mi>h</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>∥</mo><msub><mtext>tokens</mtext><mi>i</mi></msub><mo>∥</mo><mtext>meta</mtext><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">)</mo></mrow><annotation encoding="application/x-tex">h_i = H\big(h_{i-1} \parallel \text{tokens}_i \parallel \text{meta}\big)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">h</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.2em;vertical-align:-0.35em;"></span><span class="mord mathnormal" style="margin-right:0.08125em;">H</span><span class="mord"><span class="delimsizing size1">(</span></span><span class="mord"><span class="mord mathnormal">h</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">i</span><span class="mbin mtight">−</span><span class="mord mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2083em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∥</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord text"><span class="mord">tokens</span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∥</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.2em;vertical-align:-0.35em;"></span><span class="mord text"><span class="mord">meta</span></span><span class="mord"><span class="delimsizing size1">)</span></span></span></span></span></span><p>其中 <code>meta</code> 通常还要包含模型标识、模型版本、位置编码/注意力配置等信息。这样做有两个原因：</p><ol>
+<li><strong>因果注意力的依赖</strong>：第 <code>i</code> 块的 KV 不只取决于第 <code>i</code> 块的 token，还取决于它之前的所有 token。只有“前缀 + 内容”都相同，KV 才可能相同；</li>
+<li><strong>避免跨模型/跨配置误命中</strong>：不同模型、不同 RoPE 配置下，相同 token 的 KV 并不相同，哈希必须把它们区分开。</li>
+</ol><p>示意代码如下：</p><div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.4fsv9.css"><script type="module" src="/_astro/ec.g1fg5.js"></script><figure class="frame"><figcaption class="header"></figcaption><pre data-language="python" class="wrap" style="--ecMaxLine:58ch"><code><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">1</div></div><div class="code"><span style="--0:#79B8FF;--1:#79B8FF">BLOCK_SIZE</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#79B8FF;--1:#79B8FF">512</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">2</div></div><div class="code">
+</div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">3</div></div><div class="code"><span style="--0:#F97583;--1:#F97583">def</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#B392F0;--1:#B392F0">prefix_block_keys</span><span style="--0:#E1E4E8;--1:#E1E4E8">(tokens, model_id):</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">4</div></div><div class="code"><span class="indent"><span style="--0:#E1E4E8;--1:#E1E4E8">    </span></span><span style="--0:#E1E4E8;--1:#E1E4E8">h </span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#F97583;--1:#F97583">b</span><span style="--0:#9ECBFF;--1:#9ECBFF">"</span><span style="--0:#79B8FF;--1:#79B8FF">\x00</span><span style="--0:#9ECBFF;--1:#9ECBFF">"</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#F97583;--1:#F97583">*</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#79B8FF;--1:#79B8FF">32</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">5</div></div><div class="code"><span class="indent"><span style="--0:#E1E4E8;--1:#E1E4E8">    </span></span><span style="--0:#E1E4E8;--1:#E1E4E8">keys </span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#E1E4E8;--1:#E1E4E8"> []</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">6</div></div><div class="code"><span class="indent">    </span><span style="--0:#F97583;--1:#F97583">for</span><span style="--0:#E1E4E8;--1:#E1E4E8"> i </span><span style="--0:#F97583;--1:#F97583">in</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#79B8FF;--1:#79B8FF">range</span><span style="--0:#E1E4E8;--1:#E1E4E8">(</span><span style="--0:#79B8FF;--1:#79B8FF">0</span><span style="--0:#E1E4E8;--1:#E1E4E8">, </span><span style="--0:#79B8FF;--1:#79B8FF">len</span><span style="--0:#E1E4E8;--1:#E1E4E8">(tokens), </span><span style="--0:#79B8FF;--1:#79B8FF">BLOCK_SIZE</span><span style="--0:#E1E4E8;--1:#E1E4E8">):</span></div></div><div class="ec-line" style="--ecIndent:8ch"><div class="gutter"><div class="ln" aria-hidden="true">7</div></div><div class="code"><span class="indent"><span style="--0:#E1E4E8;--1:#E1E4E8">        </span></span><span style="--0:#E1E4E8;--1:#E1E4E8">chunk </span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#E1E4E8;--1:#E1E4E8"> tokens[i:i </span><span style="--0:#F97583;--1:#F97583">+</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#79B8FF;--1:#79B8FF">BLOCK_SIZE</span><span style="--0:#E1E4E8;--1:#E1E4E8">]</span></div></div><div class="ec-line" style="--ecIndent:8ch"><div class="gutter"><div class="ln" aria-hidden="true">8</div></div><div class="code"><span class="indent">        </span><span style="--0:#99A0A6;--1:#99A0A6"># 实际实现还会混入模型版本、位置编码配置等元信息</span></div></div><div class="ec-line" style="--ecIndent:8ch"><div class="gutter"><div class="ln" aria-hidden="true">9</div></div><div class="code"><span class="indent"><span style="--0:#E1E4E8;--1:#E1E4E8">        </span></span><span style="--0:#E1E4E8;--1:#E1E4E8">h </span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#E1E4E8;--1:#E1E4E8"> blake3(h </span><span style="--0:#F97583;--1:#F97583">+</span><span style="--0:#E1E4E8;--1:#E1E4E8"> chunk </span><span style="--0:#F97583;--1:#F97583">+</span><span style="--0:#E1E4E8;--1:#E1E4E8"> model_id.encode()).digest()</span></div></div><div class="ec-line" style="--ecIndent:8ch"><div class="gutter"><div class="ln" aria-hidden="true">10</div></div><div class="code"><span class="indent"><span style="--0:#E1E4E8;--1:#E1E4E8">        </span></span><span style="--0:#E1E4E8;--1:#E1E4E8">keys.append(h)</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">11</div></div><div class="code"><span class="indent">    </span><span style="--0:#F97583;--1:#F97583">return</span><span style="--0:#E1E4E8;--1:#E1E4E8"> keys</span></div></div></code><button class="copy-btn" aria-label="Copy code"><div class="copy-btn-icon"><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon copy-icon"><path d="M368.37-237.37q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-474.26q0-34.48 24.26-58.74 24.26-24.26 58.74-24.26h378.26q34.48 0 58.74 24.26 24.26 24.26 24.26 58.74v474.26q0 34.48-24.26 58.74-24.26 24.26-58.74 24.26H368.37Zm0-83h378.26v-474.26H368.37v474.26Zm-155 238q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-515.76q0-17.45 11.96-29.48 11.97-12.02 29.33-12.02t29.54 12.02q12.17 12.03 12.17 29.48v515.76h419.76q17.45 0 29.48 11.96 12.02 11.97 12.02 29.33t-12.02 29.54q-12.03 12.17-29.48 12.17H213.37Zm155-238v-474.26 474.26Z"></path></svg><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon success-icon"><path d="m389-377.13 294.7-294.7q12.58-12.67 29.52-12.67 16.93 0 29.61 12.67 12.67 12.68 12.67 29.53 0 16.86-12.28 29.14L419.07-288.41q-12.59 12.67-29.52 12.67-16.94 0-29.62-12.67L217.41-430.93q-12.67-12.68-12.79-29.45-.12-16.77 12.55-29.45 12.68-12.67 29.62-12.67 16.93 0 29.28 12.67L389-377.13Z"></path></svg></div></button></pre></figure></div><p>有了哈希链，前缀匹配就变成“从第一个块开始，逐个比较哈希，直到第一个不匹配”：</p><div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="text" class="wrap" style="--ecMaxLine:34ch"><code><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">1</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">请求 A: [h1, h2, h3, h4]</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">2</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">实例 X: [h1, h2, h3, h9]   -> 命中 3 块</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">3</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">实例 Y: [h1, h5, h6, h7]   -> 命中 1 块</span></div></div></code><button class="copy-btn" aria-label="Copy code"><div class="copy-btn-icon"><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon copy-icon"><path d="M368.37-237.37q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-474.26q0-34.48 24.26-58.74 24.26-24.26 58.74-24.26h378.26q34.48 0 58.74 24.26 24.26 24.26 24.26 58.74v474.26q0 34.48-24.26 58.74-24.26 24.26-58.74 24.26H368.37Zm0-83h378.26v-474.26H368.37v474.26Zm-155 238q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-515.76q0-17.45 11.96-29.48 11.97-12.02 29.33-12.02t29.54 12.02q12.17 12.03 12.17 29.48v515.76h419.76q17.45 0 29.48 11.96 12.02 11.97 12.02 29.33t-12.02 29.54q-12.03 12.17-29.48 12.17H213.37Zm155-238v-474.26 474.26Z"></path></svg><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon success-icon"><path d="m389-377.13 294.7-294.7q12.58-12.67 29.52-12.67 16.93 0 29.61 12.67 12.67 12.68 12.67 29.53 0 16.86-12.28 29.14L419.07-288.41q-12.59 12.67-29.52 12.67-16.94 0-29.62-12.67L217.41-430.93q-12.67-12.68-12.79-29.45-.12-16.77 12.55-29.45 12.68-12.67 29.62-12.67 16.93 0 29.28 12.67L389-377.13Z"></path></svg></div></button></pre></figure></div><p>相同哈希的块可以<strong>去重</strong>：缓存池里只存一份，多个请求共享引用。这既节省容量，也提高了有效命中率。</p><p>块大小的选择是一个权衡：</p><ul>
+<li>块太大：元数据少、传输连续，但复用粒度粗，前缀尾部一点点不同就会导致整块失效；</li>
+<li>块太小：复用粒度细，但哈希、索引、传输的固定开销变高。</li>
+</ul><p>512 token 是论文生产 trace 中使用的块大小。实际系统中，块大小需要根据模型、网络和请求的复用模式调优。</p></section><section><h2 id="42-分层存储从-hbm-到-ssd">4.2 分层存储：从 HBM 到 SSD<a class="anchor" href="#42-分层存储从-hbm-到-ssd"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Mooncake 把缓存分成多个层级：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>层级</th><th>介质</th><th>容量量级</th><th>访问延迟量级</th><th>典型用途</th></tr></thead><tbody><tr><td>L1</td><td>GPU HBM</td><td>数十–数百 GB / 节点</td><td>~百 ns</td><td>当前请求正在使用的 KV</td></tr><tr><td>L2</td><td>本地 CPU DRAM</td><td>数百 GB–数 TB / 节点</td><td>~百 ns</td><td>本机热前缀</td></tr><tr><td>L3</td><td>远端 DRAM 池</td><td>集群级 PB</td><td>~μs（含网络）</td><td>跨实例复用</td></tr><tr><td>L4</td><td>NVMe SSD</td><td>PB 级</td><td>~百 μs</td><td>冷前缀、大容量后备</td></tr></tbody></table><p>延迟数字只是数量级，用于建立直觉。关键点是：<strong>远端 DRAM 的访问成本远低于重新做一遍 Prefill</strong>。对于长前缀，一次 RDMA 传输往往比重新计算便宜一个数量级；对于很短的前缀，传输的固定开销和网络拥塞可能反而不划算。这也是调度器要做“传输还是重算”决策的原因。</p></section><section><h2 id="43-淘汰复制与冷热分层">4.3 淘汰、复制与冷热分层<a class="anchor" href="#43-淘汰复制与冷热分层"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>缓存池不可能无限大，必须有淘汰策略。论文提到了几种：</p><ul>
+<li><strong>LRU</strong>：淘汰最久未使用的块；</li>
+<li><strong>LFU</strong>：淘汰使用频率最低的块；</li>
+<li><strong>LengthAwareCache</strong>：把“前缀长度”纳入价值判断。长前缀一旦命中，省下的计算更多，因此更值得保留；但它占用的空间也更大，需要平衡。</li>
+</ul><p>此外还有两类主动管理：</p><ol>
+<li><strong>热块复制</strong>：如果某个前缀被大量请求复用，所有请求都去同一节点拉取会造成传输热点。Conductor 可以预测热度，把热块复制到多个 Prefill 节点，分散带宽压力；</li>
+<li><strong>冷块换出</strong>：不常访问的块从 DRAM 换到 SSD，腾出内存给热数据。</li>
+</ol><p>复制和淘汰都不是免费的：复制占用容量和带宽，淘汰可能降低未来命中率。Mooncake 的做法是用负载预测来指导这些决策，而不是只看历史访问计数。</p></section><section><h2 id="44-命中率有多高">4.4 命中率有多高<a class="anchor" href="#44-命中率有多高"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>论文给出的关键数据：</p><ul>
+<li>全局缓存池的命中率最高可达<strong>等容量本地缓存的 2.36 倍</strong>；</li>
+<li>由此最多减少 <strong>48% 的 Prefill 计算</strong>；</li>
+<li>在 trace 实验中，缓存容量从 1,000 块增加到 50,000 块，命中率从 <strong>34% 提升到 55%</strong>，继续增加容量收益递减。</li>
+</ul><p>命中率高度依赖 workload：</p><ul>
+<li><strong>多轮对话</strong>：下一轮请求会复用上一轮的全部上下文，天然适合前缀缓存；</li>
+<li><strong>共享 system prompt</strong>：大量请求共享同一段开头；</li>
+<li><strong>RAG / Agent</strong>：同一文档、同一工具调用轨迹会被反复引用；</li>
+<li><strong>完全随机的单轮请求</strong>：前缀复用少，收益有限。</li>
+</ul><p>所以 Mooncake 的收益不是“任何场景都提升 5 倍”，而是“<strong>在缓存局部性好的场景下，把重复计算变成缓存命中</strong>”。</p><hr></section></section>
+<section><h1 id="5-底层原理之二conductor-如何调度">5. 底层原理之二：Conductor 如何调度<a class="anchor" href="#5-底层原理之二conductor-如何调度"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="51-优化目标goodput而不是-qps">5.1 优化目标：goodput，而不是 QPS<a class="anchor" href="#51-优化目标goodput而不是-qps"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>在 SLO 约束下，Mooncake 优化的不是原始吞吐，而是 <strong>goodput</strong>：只有同时满足 TTFT 和 TBT 的请求才计入有效吞吐。</p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>Goodput</mtext><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><mn mathvariant="bold">1</mn><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">[</mo><msub><mtext>TTFT</mtext><mi>i</mi></msub><mo>≤</mo><msub><mi>S</mi><mtext>TTFT</mtext></msub><mtext>  </mtext><mo>∧</mo><mtext>  </mtext><msub><mtext>TBT</mtext><mi>i</mi></msub><mo>≤</mo><msub><mi>S</mi><mtext>TBT</mtext></msub><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">]</mo></mrow><annotation encoding="application/x-tex">\text{Goodput} = \sum_i \mathbf{1}\big[\text{TTFT}_i \le S_{\text{TTFT}} \;\land\; \text{TBT}_i \le S_{\text{TBT}}\big]</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord text"><span class="mord">Goodput</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.3277em;vertical-align:-1.2777em;"></span><span class="mop op-limits"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.05em;"><span style="top:-1.8723em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span><span style="top:-3.05em;"><span class="pstrut" style="height:3.05em;"></span><span><span class="mop op-symbol large-op">∑</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.2777em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathbf">1</span><span class="mord"><span class="delimsizing size1">[</span></span><span class="mord"><span class="mord text"><span class="mord">TTFT</span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≤</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.05764em;">S</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.0576em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">TTFT</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">∧</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord text"><span class="mord">TBT</span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≤</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.2em;vertical-align:-0.35em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.05764em;">S</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.0576em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">TBT</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="delimsizing size1">]</span></span></span></span></span></span><p>这个定义改变了系统的行为：<strong>与其接收一个必然超时的请求、浪费 Prefill 算力，不如尽早拒绝它</strong>。这也是 Mooncake 设计早拒绝策略的出发点。</p></section><section><h2 id="52-prefill-调度估算每个候选实例的-ttft">5.2 Prefill 调度：估算每个候选实例的 TTFT<a class="anchor" href="#52-prefill-调度估算每个候选实例的-ttft"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>对请求 <code>i</code> 和候选 Prefill 实例 <code>p</code>，Conductor 估算：</p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mover accent="true"><mtext>TTFT</mtext><mo stretchy="true">^</mo></mover><mrow><mi>i</mi><mo separator="true">,</mo><mi>p</mi></mrow></msub><mo>=</mo><msubsup><mi>T</mi><mi>p</mi><mtext>queue</mtext></msubsup><mo>+</mo><msubsup><mi>T</mi><mi>p</mi><mtext>prefill</mtext></msubsup><mo stretchy="false">(</mo><msub><mi>L</mi><mi>i</mi></msub><mo separator="true">,</mo><msub><mi>H</mi><mrow><mi>i</mi><mo separator="true">,</mo><mi>p</mi></mrow></msub><mo stretchy="false">)</mo><mo>+</mo><msubsup><mi>T</mi><mrow><mi>p</mi><mo>→</mo><mi>d</mi></mrow><mtext>transfer</mtext></msubsup><mo stretchy="false">(</mo><msub><mi>H</mi><mrow><mi>i</mi><mo separator="true">,</mo><mi>p</mi></mrow></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\widehat{\text{TTFT}}_{i,p} =
+T^{\text{queue}}_{p}
++ T^{\text{prefill}}_{p}(L_i, H_{i,p})
++ T^{\text{transfer}}_{p \to d}(H_{i,p})</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.2094em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.9233em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord text"><span class="mord">TTFT</span></span></span><span class="svg-align" style="top:-3.6833em;"><span class="pstrut" style="height:3em;"></span><span style="height:0.24em;"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="0.24em" viewBox="0 0 1062 239" preserveAspectRatio="none"><path d="M529 0h5l519 115c5 1 9 5 9 10 0 1-1 2-1 3l-4 22
+c-1 5-5 9-11 9h-2L532 67 19 159h-2c-5 0-9-4-11-9l-5-22c-1-6 2-12 8-13z"></path></svg></span></span></span></span></span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">i</span><span class="mpunct mtight">,</span><span class="mord mathnormal mtight">p</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.0975em;vertical-align:-0.3831em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">T</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.7144em;"><span style="top:-2.453em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">queue</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3831em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.2822em;vertical-align:-0.3831em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">T</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8991em;"><span style="top:-2.453em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">prefill</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3831em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal">L</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.08125em;">H</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.0813em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">i</span><span class="mpunct mtight">,</span><span class="mord mathnormal mtight">p</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.2822em;vertical-align:-0.3831em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.13889em;">T</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8991em;"><span style="top:-2.453em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">p</span><span class="mrel mtight">→</span><span class="mord mathnormal mtight">d</span></span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">transfer</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3831em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.08125em;">H</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.0813em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">i</span><span class="mpunct mtight">,</span><span class="mord mathnormal mtight">p</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mclose">)</span></span></span></span></span><p>其中：</p><ul>
+<li><code>L_i</code> 是请求长度；</li>
+<li><code>H_{i,p}</code> 是在实例 <code>p</code> 上能命中的前缀长度；</li>
+<li><code>T_queue</code> 是排队时间；</li>
+<li><code>T_prefill</code> 随未命中 token 数增加，随命中长度增加而下降；</li>
+<li><code>T_transfer</code> 随命中长度和网络拥塞程度增加。</li>
+</ul><p>然后在满足约束的候选里选择估计 TTFT 最小的实例。论文中的约束大致包括：</p><ul>
+<li>TTFT 不超过 SLO；</li>
+<li>Prefill 节点的 MFU 不低于某个下界（避免为了缓存命中把请求堆到计算效率很差的节点）；</li>
+<li>请求的 KV 占用不超过节点 DRAM 容量。</li>
+</ul><p>一个关键的工程细节是 <strong><code>kvcache_balancing_threshold</code></strong>：如果远端实例的前缀明显更长，但传输成本较高，是否值得把 KV 拉过来？Mooncake 会比较“远端命中 + 传输”与“本地命中 + 重算”的成本。如果远端优势不够大，就选择本地重算，避免为了少量缓存命中而引入网络抖动。</p><p>可以用一个简化的决策规则表示：</p><div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="text" class="wrap" style="--ecMaxLine:38ch"><code><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">1</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">if remote_hit - local_hit > threshold</span></div></div><div class="ec-line" style="--ecIndent:3ch"><div class="gutter"><div class="ln" aria-hidden="true">2</div></div><div class="code"><span class="indent"><span style="--0:#e1e4e8;--1:#e1e4e8">   </span></span><span style="--0:#e1e4e8;--1:#e1e4e8">and transfer_cost &#x3C; recompute_cost:</span></div></div><div class="ec-line" style="--ecIndent:7ch"><div class="gutter"><div class="ln" aria-hidden="true">3</div></div><div class="code"><span class="indent"><span style="--0:#e1e4e8;--1:#e1e4e8">       </span></span><span style="--0:#e1e4e8;--1:#e1e4e8">fetch remote KV</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">4</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">else:</span></div></div><div class="ec-line" style="--ecIndent:7ch"><div class="gutter"><div class="ln" aria-hidden="true">5</div></div><div class="code"><span class="indent"><span style="--0:#e1e4e8;--1:#e1e4e8">       </span></span><span style="--0:#e1e4e8;--1:#e1e4e8">recompute locally</span></div></div></code><button class="copy-btn" aria-label="Copy code"><div class="copy-btn-icon"><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon copy-icon"><path d="M368.37-237.37q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-474.26q0-34.48 24.26-58.74 24.26-24.26 58.74-24.26h378.26q34.48 0 58.74 24.26 24.26 24.26 24.26 58.74v474.26q0 34.48-24.26 58.74-24.26 24.26-58.74 24.26H368.37Zm0-83h378.26v-474.26H368.37v474.26Zm-155 238q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-515.76q0-17.45 11.96-29.48 11.97-12.02 29.33-12.02t29.54 12.02q12.17 12.03 12.17 29.48v515.76h419.76q17.45 0 29.48 11.96 12.02 11.97 12.02 29.33t-12.02 29.54q-12.03 12.17-29.48 12.17H213.37Zm155-238v-474.26 474.26Z"></path></svg><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon success-icon"><path d="m389-377.13 294.7-294.7q12.58-12.67 29.52-12.67 16.93 0 29.61 12.67 12.67 12.68 12.67 29.53 0 16.86-12.28 29.14L419.07-288.41q-12.59 12.67-29.52 12.67-16.94 0-29.62-12.67L217.41-430.93q-12.67-12.68-12.79-29.45-.12-16.77 12.55-29.45 12.68-12.67 29.62-12.67 16.93 0 29.28 12.67L389-377.13Z"></path></svg></div></button></pre></figure></div><p>这解释了为什么“缓存感知调度”不等于“永远去命中率最高的节点”：<strong>缓存命中只是收益，传输和排队都是成本</strong>。</p></section><section><h2 id="53-decode-调度tbt-与显存的平衡">5.3 Decode 调度：TBT 与显存的平衡<a class="anchor" href="#53-decode-调度tbt-与显存的平衡"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Decode 阶段的目标是：在满足 TBT SLO 的前提下，尽量提高每个 batch 的 token 数（从而提高 MFU），同时保证聚合后的 KV 不超过显存。</p><p>Conductor 会先预选一个 Decode 实例，但 Prefill 需要时间，期间 Decode 池的负载可能已经变化。因此 Decode 节点在收到 KV 后还要做一次<strong>本地复核</strong>：</p><ul>
+<li>如果当前 batch 仍能满足 TBT，就加入；</li>
+<li>如果预计超时，就拒绝请求。</li>
+</ul><p>这个“预选 + 复核”的机制避免了全局调度器的状态滞后，但代价是：<strong>复核失败时，Prefill 已经做完了，算力被浪费</strong>。这也是为什么过载保护必须尽量提前。</p></section><section><h2 id="54-过载保护early-rejection-与预测">5.4 过载保护：Early Rejection 与预测<a class="anchor" href="#54-过载保护early-rejection-与预测"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>最朴素的早拒绝是：在 Prefill 之前，比较 Prefill 池和 Decode 池的负载，取较大者判断是否过载。但这样做会出现<strong>反相振荡</strong>：</p><ul>
+<li>拒绝一批请求后，Prefill 负载下降；</li>
+<li>系统误以为可以接收更多请求；</li>
+<li>新请求涌入 Decode，Decode 过载；</li>
+<li>又开始拒绝，Prefill 再次空闲……</li>
+</ul><p>Mooncake 的改进是<strong>基于预测的早拒绝</strong>：预测“当前请求完成 Prefill 的时刻” Decode 池的负载，而不是看当前负载。具体做法是系统级的：</p><ul>
+<li>假设一个统一的 Decode 单 token 时间 <code>t_d</code>；</li>
+<li>把将在时刻 <code>t</code> 之前完成 Prefill 的请求加入 Decode 负载；</li>
+<li>把预计在 <code>t</code> 之前完成的请求从负载中移除；</li>
+<li>估算平均 TBT 与 SLO 的比值，决定是否拒绝。</li>
+</ul><p>论文的过载实验（早期 arXiv 版本）中，基线拒绝请求数为 4,183，朴素早拒绝为 3,771，预测式早拒绝为 3,589——预测进一步减少了无效拒绝。请求级的输出长度预测被列为未来工作。</p></section><section><h2 id="55-调度器的工程难点">5.5 调度器的工程难点<a class="anchor" href="#55-调度器的工程难点"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Conductor 看上去只是一个“选节点”的服务，实际要处理很多分布式系统问题：</p><ul>
+<li><strong>全局状态时效性</strong>：前缀索引、队列长度、网络拥塞都在变化，调度决策基于的是稍旧的状态；</li>
+<li><strong>索引规模</strong>：数百万到数十亿个 KV 块的哈希，需要分片和高效查询；</li>
+<li><strong>异构硬件</strong>：不同 GPU、不同网络拓扑、不同模型并行方式，成本模型要能适配；</li>
+<li><strong>多租户公平性</strong>：缓存和带宽是共享资源，需要配额与隔离；</li>
+<li><strong>预测误差</strong>：输出长度、网络带宽、缓存命中率都难以精确预测，策略要足够鲁棒。</li>
+</ul><hr></section></section>
+<section><h1 id="6-底层原理之三transfer-engine-如何搬运-kv">6. 底层原理之三：Transfer Engine 如何搬运 KV<a class="anchor" href="#6-底层原理之三transfer-engine-如何搬运-kv"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="61-为什么不能只用-tcp">6.1 为什么不能只用 TCP<a class="anchor" href="#61-为什么不能只用-tcp"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>KVCache 是<strong>大块、连续、对延迟敏感</strong>的数据。一个 8K 上下文的 70B 模型，KV 大约有 2.5 GiB；如果用传统 TCP：</p><ul>
+<li>数据要从用户态拷贝到内核态，再从内核态拷贝到网卡；</li>
+<li>CPU 参与协议栈处理，占用宝贵的计算资源；</li>
+<li>系统调用、中断、上下文切换带来额外延迟；</li>
+<li>多网卡聚合、故障切换都要在应用层重新实现。</li>
+</ul><p>Mooncake 的 Transfer Engine 选择 <strong>RDMA + GPUDirect</strong> 路线：</p><ul>
+<li><strong>RDMA one-sided READ/WRITE</strong>：网卡直接访问已注册的本地/远端内存，不需要远端 CPU 参与；</li>
+<li><strong>GPUDirect RDMA</strong>：网卡通过 PCIe/NVLink 直接 DMA 到 GPU HBM，不需要经过 host 内存中转；</li>
+<li><strong>零拷贝</strong>：源 buffer 到目的 buffer 直接传输，避免 bounce buffer。</li>
+</ul><p>这样既降低了延迟，也把 CPU 从数据搬运中解放出来。</p></section><section><h2 id="62-抽象模型segmentbuffer-与-batchtransfer">6.2 抽象模型：Segment、Buffer 与 BatchTransfer<a class="anchor" href="#62-抽象模型segmentbuffer-与-batchtransfer"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Transfer Engine 暴露三个核心抽象：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>抽象</th><th>含义</th></tr></thead><tbody><tr><td><strong>Segment</strong></td><td>一个命名的、可被远端访问的地址空间。进程启动时会自动创建一个以主机名命名的 RAM Segment</td></tr><tr><td><strong>Buffer</strong></td><td>Segment 内一段已注册的连续内存，可以位于 DRAM 或 GPU 显存；注册后会获得每张网卡的权限和 <code>rkey</code></td></tr><tr><td><strong>BatchTransfer</strong></td><td>一组 scatter/gather 式的异步 READ/WRITE 请求，每个请求包含长度、本地地址、远端地址</td></tr></tbody></table><p>远端进程通过 <code>openSegment</code> 打开目标 Segment，拿到元数据后就可以直接发起传输。元数据可以通过 etcd、Redis、HTTP 等服务中心交换，也可以使用 <code>P2PHANDSHAKE</code> 点对点握手，不依赖额外服务。</p><p>传输完成是异步的，调用方通过 <code>getTransferStatus</code> 轮询或等待通知。大请求会被切成多个 slice（例如超过 64 KB 就切片），不同 slice 可以走不同网卡/路径。</p></section><section><h2 id="63-拓扑感知与多网卡聚合">6.3 拓扑感知与多网卡聚合<a class="anchor" href="#63-拓扑感知与多网卡聚合"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>服务器上往往有多张 RDMA 网卡，GPU 与网卡之间的 PCIe/NVLink 拓扑也不对称。Transfer Engine 会构建一张<strong>拓扑矩阵</strong>，为每个内存位置标记“首选网卡”和“备选网卡”：</p><ul>
+<li>源 buffer 在哪个 GPU 上，优先选与它同 NUMA / 同 PCIe switch 的网卡；</li>
+<li>目的地址在哪个节点，选能到达该节点的目标网卡；</li>
+<li>正常情况走首选路径，故障时切换到备选路径。</li>
+</ul><p>大请求切片后，多个 slice 可以并行走不同网卡，实现<strong>带宽聚合</strong>。官方 README 给出的数据是：</p><ul>
+<li>4 × 200 Gbps RoCE 下达到 <strong>87 GB/s</strong>（理论 100 GB/s，效率约 87%）；</li>
+<li>8 × 400 Gbps RoCE 下达到 <strong>190 GB/s</strong>；</li>
+<li>论文报告其传输性能约为已有方案的 <strong>2.4 倍 / 4.6 倍</strong>（不同配置）。</li>
+</ul></section><section><h2 id="64-连接管理与故障切换">6.4 连接管理与故障切换<a class="anchor" href="#64-连接管理与故障切换"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>RDMA 连接以 <strong>endpoint</strong> 为单位管理：一个 endpoint 对应一对本地/远端网卡，内部包含多个 Queue Pair。连接是<strong>懒建立</strong>的，建立后放入连接池，默认用 SIEVE 策略淘汰，避免连接数无限增长。</p><p>故障切换的流程大致是：</p><ol>
+<li>检测到链路/网卡故障；</li>
+<li>从两端移除受影响的 endpoint；</li>
+<li>选择另一条可达的网卡/路径；</li>
+<li>重新提交未完成的传输；</li>
+<li>在后续请求中重新建立连接。</li>
+</ol><p>对于生产系统，这比“峰值带宽”更重要：几千张卡、几百台机器，网卡故障、交换机抖动都是常态。</p></section><section><h2 id="65-与计算重叠layer-wise-传输">6.5 与计算重叠：layer-wise 传输<a class="anchor" href="#65-与计算重叠layer-wise-传输"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Prefill 是逐层计算的。第 <code>l</code> 层计算完成后，第 <code>l</code> 层的 KV 就已经确定，可以立即异步传给 Decode，而不必等整个 Prefill 结束。</p><p>这就是 <strong>layer-wise prefill / layer-wise transfer</strong>：</p><div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="text" class="wrap" style="--ecMaxLine:47ch"><code><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">1</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">Layer 0: [计算] -> [异步发送 KV 0]</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">2</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">Layer 1:          [计算] -> [异步发送 KV 1]</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">3</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">Layer 2:                    [计算] -> [异步发送 KV 2]</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">4</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">...</span></div></div></code><button class="copy-btn" aria-label="Copy code"><div class="copy-btn-icon"><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon copy-icon"><path d="M368.37-237.37q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-474.26q0-34.48 24.26-58.74 24.26-24.26 58.74-24.26h378.26q34.48 0 58.74 24.26 24.26 24.26 24.26 58.74v474.26q0 34.48-24.26 58.74-24.26 24.26-58.74 24.26H368.37Zm0-83h378.26v-474.26H368.37v474.26Zm-155 238q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-515.76q0-17.45 11.96-29.48 11.97-12.02 29.33-12.02t29.54 12.02q12.17 12.03 12.17 29.48v515.76h419.76q17.45 0 29.48 11.96 12.02 11.97 12.02 29.33t-12.02 29.54q-12.03 12.17-29.48 12.17H213.37Zm155-238v-474.26 474.26Z"></path></svg><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon success-icon"><path d="m389-377.13 294.7-294.7q12.58-12.67 29.52-12.67 16.93 0 29.61 12.67 12.67 12.68 12.67 29.53 0 16.86-12.28 29.14L419.07-288.41q-12.59 12.67-29.52 12.67-16.94 0-29.62-12.67L217.41-430.93q-12.67-12.68-12.79-29.45-.12-16.77 12.55-29.45 12.68-12.67 29.62-12.67 16.93 0 29.28 12.67L389-377.13Z"></path></svg></div></button></pre></figure></div><p>好处有三点：</p><ul>
+<li><strong>隐藏传输延迟</strong>：传输与下一层计算重叠；</li>
+<li><strong>削峰</strong>：避免 Prefill 结束后一次性突发几个 GiB 的传输；</li>
+<li><strong>降低显存预留</strong>：调度时不必为整个请求的 KV 预留 HBM，只需要一个请求（甚至一层）的工作集。</li>
+</ul><p>代价是需要更精细的 buffer 管理和流控，否则可能和计算争抢 PCIe/NVLink 带宽。</p><hr></section></section>
+<section><h1 id="7-底层原理之四长上下文优化">7. 底层原理之四：长上下文优化<a class="anchor" href="#7-底层原理之四长上下文优化"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="71-长-prompt-难在哪里">7.1 长 prompt 难在哪里<a class="anchor" href="#71-长-prompt-难在哪里"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>长上下文有两个问题：</p><ol>
+<li><strong>Prefill 时间随长度增长</strong>：稠密模型的计算量大致随 token 数线性增长，attention 部分还会随长度平方增长；</li>
+<li><strong>单请求占用资源久</strong>：一个 128K prompt 可能让一个 Prefill 实例忙上数秒，TTFT SLO 很难满足。</li>
+</ol><p>单纯增加张量并行（TP）可以分摊计算，但 TP 每层都要 all-reduce，通信开销大，而且对短请求不友好。</p></section><section><h2 id="72-chunked-pipeline-parallelismcpp">7.2 Chunked Pipeline Parallelism（CPP）<a class="anchor" href="#72-chunked-pipeline-parallelismcpp"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Mooncake 的 CPP 把长 prompt 切成多个 chunk，每个 chunk 不超过 <code>prefill_chunk</code>，分配给一组 Prefill 节点做流水线：</p><div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="text" class="wrap" style="--ecMaxLine:64ch"><code><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">1</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">时间 →</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">2</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">节点 0:  [chunk 0] [chunk 1] [chunk 2] [chunk 3]</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">3</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">节点 1:           [chunk 0] [chunk 1] [chunk 2] [chunk 3]</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">4</div></div><div class="code"><span style="--0:#e1e4e8;--1:#e1e4e8">节点 2:                    [chunk 0] [chunk 1] [chunk 2] [chunk 3]</span></div></div></code><button class="copy-btn" aria-label="Copy code"><div class="copy-btn-icon"><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon copy-icon"><path d="M368.37-237.37q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-474.26q0-34.48 24.26-58.74 24.26-24.26 58.74-24.26h378.26q34.48 0 58.74 24.26 24.26 24.26 24.26 58.74v474.26q0 34.48-24.26 58.74-24.26 24.26-58.74 24.26H368.37Zm0-83h378.26v-474.26H368.37v474.26Zm-155 238q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-515.76q0-17.45 11.96-29.48 11.97-12.02 29.33-12.02t29.54 12.02q12.17 12.03 12.17 29.48v515.76h419.76q17.45 0 29.48 11.96 12.02 11.97 12.02 29.33t-12.02 29.54q-12.03 12.17-29.48 12.17H213.37Zm155-238v-474.26 474.26Z"></path></svg><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon success-icon"><path d="m389-377.13 294.7-294.7q12.58-12.67 29.52-12.67 16.93 0 29.61 12.67 12.67 12.68 12.67 29.53 0 16.86-12.28 29.14L419.07-288.41q-12.59 12.67-29.52 12.67-16.94 0-29.62-12.67L217.41-430.93q-12.67-12.68-12.79-29.45-.12-16.77 12.55-29.45 12.68-12.67 29.62-12.67 16.93 0 29.28 12.67L389-377.13Z"></path></svg></div></button></pre></figure></div><p>每个节点处理完一个 chunk 后，把中间结果/ KV 传给下一个 stage，同时开始处理下一个 chunk。这样：</p><ul>
+<li>通信主要发生在 stage 边界，可以与计算重叠；</li>
+<li>不需要像 TP 那样每层 all-reduce；</li>
+<li>短请求和长请求可以共用同一套机制，不需要频繁弹性重分区；</li>
+<li>更容易与 KV 传输错峰，减少网络争抢。</li>
+</ul><p>代价是流水线气泡、跨节点带宽和负载不均，chunk 大小需要调优。</p></section><section><h2 id="73-layer-wise-prefill-与-cpp-的配合">7.3 Layer-wise prefill 与 CPP 的配合<a class="anchor" href="#73-layer-wise-prefill-与-cpp-的配合"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>layer-wise prefill 负责“层内重叠”，CPP 负责“请求内流水线”。两者结合后，系统可以同时重叠三类工作：</p><ol>
+<li>当前层的 attention/MLP 计算；</li>
+<li>下一层前缀 KV 的异步加载；</li>
+<li>当前层新 KV 的异步写回/传输。</li>
+</ol><p>这让 Prefill 不再是一个“先全部加载、再全部计算、最后全部发送”的串行过程，而是一个连续的流水线。</p></section><section><h2 id="74-一个量级估算">7.4 一个量级估算<a class="anchor" href="#74-一个量级估算"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>用一个 70B、GQA（8 个 KV head、head dim 128、80 层、FP16）的模型做粗略估算：</p><ul>
+<li>每 token 的 KV 大小：</li>
+</ul><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mn>2</mn><mo>×</mo><mn>80</mn><mo>×</mo><mn>8</mn><mo>×</mo><mn>128</mn><mo>×</mo><mn>2</mn><mtext> B</mtext><mo>=</mo><mn>320</mn><mtext> KiB</mtext></mrow><annotation encoding="application/x-tex">2 \times 80 \times 8 \times 128 \times 2 \text{ B} = 320 \text{ KiB}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">2</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">80</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">8</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">128</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">2</span><span class="mord text"><span class="mord"> B</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">320</span><span class="mord text"><span class="mord"> KiB</span></span></span></span></span></span><ul>
+<li>8K prompt 的 KV 约 <strong>2.5 GiB</strong>；</li>
+<li>128K prompt 的 KV 约 <strong>40 GiB</strong>。</li>
+</ul><p>再假设 8 卡有效算力合计 3.2 PFLOPS、RDMA 有效带宽 50 GB/s：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>上下文</th><th>Prefill 计算量</th><th>Prefill 时间</th><th>KV 传输时间</th></tr></thead><tbody><tr><td>8K</td><td>~1.15 PFLOP</td><td>~0.36 s</td><td>~50 ms</td></tr><tr><td>128K</td><td>~18.4 PFLOP</td><td>~5.7 s</td><td>~0.8 s</td></tr></tbody></table><p>在理想情况下，传输比重新计算便宜约 6–7 倍，所以缓存命中是划算的。但这是非常粗略的估算，忽略了 attention 的平方项、MFU 变化、网络拥塞和传输启动开销；实际系统要靠调度器在线测量和决策。</p><hr></section></section>
+<section><h1 id="8-生产效果与开源生态">8. 生产效果与开源生态<a class="anchor" href="#8-生产效果与开源生态"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="81-论文结果">8.1 论文结果<a class="anchor" href="#81-论文结果"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>以 FAST’25 最终版为准：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>指标</th><th>结果</th><th>说明</th></tr></thead><tbody><tr><td>有效请求容量</td><td><strong>+59% – +498%</strong></td><td>真实 trace，满足 TTFT/TBT SLO</td></tr><tr><td>生产集群</td><td>A800 <strong>+115%</strong>，H800 <strong>+107%</strong></td><td>相比原有系统</td></tr><tr><td>缓存命中</td><td>最高 <strong>2.36×</strong> 本地缓存</td><td>全局池 vs 等容量本地缓存</td></tr><tr><td>Prefill 计算</td><td>最多 <strong>-48%</strong></td><td>缓存命中带来的节省</td></tr><tr><td>部署规模</td><td>数千节点，<strong>>1000 亿 token/天</strong></td><td>Kimi 生产环境</td></tr></tbody></table><p>不同版本的论文数字略有差异（早期 arXiv 版本提到 75% more requests、525% throughput），引用时建议以 FAST’25 最终版为准。</p></section><section><h2 id="82-开源组件">8.2 开源组件<a class="anchor" href="#82-开源组件"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p><code>kvcache-ai/Mooncake</code> 已经从“论文原型”演化成一套较完整的基础设施：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>组件</th><th>作用</th></tr></thead><tbody><tr><td><strong>Transfer Engine</strong></td><td>高性能数据传输，支持 RDMA、TCP、AWS EFA、NVLink、NVMe-oF 等</td></tr><tr><td><strong>Mooncake Store</strong></td><td>分布式 KVCache/对象存储，Master + Client，支持 DRAM/SSD 分层、复制、淘汰、租户配额</td></tr><tr><td><strong>Conductor</strong></td><td>全局前缀缓存索引，面向网关/路由器提供“最长可复用前缀”查询</td></tr><tr><td><strong>Mooncake PG</strong></td><td>弹性进程组，可作为 <code>torch.distributed</code> 后端</td></tr><tr><td><strong>Mooncake EP</strong></td><td>MoE expert parallelism 的 dispatch/combine 运行时</td></tr><tr><td><strong>Mooncake Reshard</strong></td><td>模型权重/并行布局的重分片规划</td></tr></tbody></table><blockquote class="admonition bdm-note"><span class="bdm-title"><div>论文与开源实现的差异</div></span><p>论文里的 Conductor 是一个<strong>全局调度器</strong>，负责选择 Prefill/Decode 实例；开源仓库里的 Conductor 更偏向<strong>全局前缀索引服务</strong>，具体的调度策略通常由推理框架或上层网关实现。理解这一点，可以避免把论文架构和当前代码结构混为一谈。</p></blockquote></section><section><h2 id="83-与推理框架集成">8.3 与推理框架集成<a class="anchor" href="#83-与推理框架集成"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Mooncake 不替代 vLLM/SGLang 的模型执行和 batch 调度，而是提供它们缺少的跨节点数据搬运和共享缓存能力：</p><ul>
+<li><strong>vLLM</strong>：通过 MooncakeConnector 做 PD 分离的 KV 传输；通过 Store connector 做跨实例 KV 共享；</li>
+<li><strong>SGLang</strong>：用 Transfer Engine 做 PD/EPD 传输，用 Store 作为 HiCache 的 L3 后端；</li>
+<li><strong>LMDeploy / TensorRT-LLM</strong>：通过对应的 Store connector 复用跨实例前缀；</li>
+<li><strong>多模态 / Encoder-Prefill-Decode</strong>：用 Transfer Engine 搬运 encoder 输出和 embedding。</li>
+</ul></section><section><h2 id="84-最小代码示例">8.4 最小代码示例<a class="anchor" href="#84-最小代码示例"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>下面是一个使用 Mooncake Store 的 Python 示例（来自官方 quick start），展示了最基础的初始化、写入和读取：</p><div class="expressive-code"><figure class="frame"><figcaption class="header"></figcaption><pre data-language="python" class="wrap" style="--ecMaxLine:51ch"><code><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">1</div></div><div class="code"><span style="--0:#F97583;--1:#F97583">from</span><span style="--0:#E1E4E8;--1:#E1E4E8"> mooncake.store </span><span style="--0:#F97583;--1:#F97583">import</span><span style="--0:#E1E4E8;--1:#E1E4E8"> MooncakeDistributedStore</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">2</div></div><div class="code">
+</div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">3</div></div><div class="code"><span style="--0:#E1E4E8;--1:#E1E4E8">store </span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#E1E4E8;--1:#E1E4E8"> MooncakeDistributedStore()</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">4</div></div><div class="code"><span style="--0:#E1E4E8;--1:#E1E4E8">store.setup(</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">5</div></div><div class="code"><span class="indent">    </span><span style="--0:#FFAB70;--1:#FFAB70">local_hostname</span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#9ECBFF;--1:#9ECBFF">"localhost"</span><span style="--0:#E1E4E8;--1:#E1E4E8">,</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">6</div></div><div class="code"><span class="indent">    </span><span style="--0:#FFAB70;--1:#FFAB70">metadata_server</span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#9ECBFF;--1:#9ECBFF">"P2PHANDSHAKE"</span><span style="--0:#E1E4E8;--1:#E1E4E8">,</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">7</div></div><div class="code"><span class="indent">    </span><span style="--0:#FFAB70;--1:#FFAB70">global_segment_size</span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#79B8FF;--1:#79B8FF">512</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#F97583;--1:#F97583">*</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#79B8FF;--1:#79B8FF">1024</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#F97583;--1:#F97583">*</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#79B8FF;--1:#79B8FF">1024</span><span style="--0:#E1E4E8;--1:#E1E4E8">,</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">8</div></div><div class="code"><span class="indent">    </span><span style="--0:#FFAB70;--1:#FFAB70">local_buffer_size</span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#79B8FF;--1:#79B8FF">128</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#F97583;--1:#F97583">*</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#79B8FF;--1:#79B8FF">1024</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#F97583;--1:#F97583">*</span><span style="--0:#E1E4E8;--1:#E1E4E8"> </span><span style="--0:#79B8FF;--1:#79B8FF">1024</span><span style="--0:#E1E4E8;--1:#E1E4E8">,</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">9</div></div><div class="code"><span class="indent">    </span><span style="--0:#FFAB70;--1:#FFAB70">protocol</span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#9ECBFF;--1:#9ECBFF">"tcp"</span><span style="--0:#E1E4E8;--1:#E1E4E8">,</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">10</div></div><div class="code"><span class="indent">    </span><span style="--0:#FFAB70;--1:#FFAB70">rdma_devices</span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#9ECBFF;--1:#9ECBFF">""</span><span style="--0:#E1E4E8;--1:#E1E4E8">,</span></div></div><div class="ec-line" style="--ecIndent:4ch"><div class="gutter"><div class="ln" aria-hidden="true">11</div></div><div class="code"><span class="indent">    </span><span style="--0:#FFAB70;--1:#FFAB70">master_server_addr</span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#9ECBFF;--1:#9ECBFF">"127.0.0.1:50051"</span><span style="--0:#E1E4E8;--1:#E1E4E8">,</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">12</div></div><div class="code"><span style="--0:#E1E4E8;--1:#E1E4E8">)</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">13</div></div><div class="code">
+</div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">14</div></div><div class="code"><span style="--0:#E1E4E8;--1:#E1E4E8">store.put(</span><span style="--0:#9ECBFF;--1:#9ECBFF">"hello_key"</span><span style="--0:#E1E4E8;--1:#E1E4E8">, </span><span style="--0:#F97583;--1:#F97583">b</span><span style="--0:#9ECBFF;--1:#9ECBFF">"Hello, Mooncake Store!"</span><span style="--0:#E1E4E8;--1:#E1E4E8">)</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">15</div></div><div class="code"><span style="--0:#E1E4E8;--1:#E1E4E8">data </span><span style="--0:#F97583;--1:#F97583">=</span><span style="--0:#E1E4E8;--1:#E1E4E8"> store.get(</span><span style="--0:#9ECBFF;--1:#9ECBFF">"hello_key"</span><span style="--0:#E1E4E8;--1:#E1E4E8">)</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">16</div></div><div class="code"><span style="--0:#79B8FF;--1:#79B8FF">print</span><span style="--0:#E1E4E8;--1:#E1E4E8">(data.decode())  </span><span style="--0:#99A0A6;--1:#99A0A6"># Hello, Mooncake Store!</span></div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">17</div></div><div class="code">
+</div></div><div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">18</div></div><div class="code"><span style="--0:#E1E4E8;--1:#E1E4E8">store.close()</span></div></div></code><button class="copy-btn" aria-label="Copy code"><div class="copy-btn-icon"><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon copy-icon"><path d="M368.37-237.37q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-474.26q0-34.48 24.26-58.74 24.26-24.26 58.74-24.26h378.26q34.48 0 58.74 24.26 24.26 24.26 24.26 58.74v474.26q0 34.48-24.26 58.74-24.26 24.26-58.74 24.26H368.37Zm0-83h378.26v-474.26H368.37v474.26Zm-155 238q-34.48 0-58.74-24.26-24.26-24.26-24.26-58.74v-515.76q0-17.45 11.96-29.48 11.97-12.02 29.33-12.02t29.54 12.02q12.17 12.03 12.17 29.48v515.76h419.76q17.45 0 29.48 11.96 12.02 11.97 12.02 29.33t-12.02 29.54q-12.03 12.17-29.48 12.17H213.37Zm155-238v-474.26 474.26Z"></path></svg><svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg" class="copy-btn-icon success-icon"><path d="m389-377.13 294.7-294.7q12.58-12.67 29.52-12.67 16.93 0 29.61 12.67 12.67 12.68 12.67 29.53 0 16.86-12.28 29.14L419.07-288.41q-12.59 12.67-29.52 12.67-16.94 0-29.62-12.67L217.41-430.93q-12.67-12.68-12.79-29.45-.12-16.77 12.55-29.45 12.68-12.67 29.62-12.67 16.93 0 29.28 12.67L389-377.13Z"></path></svg></div></button></pre></figure></div><p>生产环境会把 <code>protocol</code> 换成 <code>rdma</code>，并把 <code>global_segment_size</code> 设置为实际可贡献的 DRAM/显存大小。真正做 KV 缓存时，key 是 4.1 节里的块哈希，value 是对应的 KV 数据。</p><hr></section></section>
+<section><h1 id="9-设计权衡与适用边界">9. 设计权衡与适用边界<a class="anchor" href="#9-设计权衡与适用边界"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p>Mooncake 不是银弹。它的收益来自“缓存命中率 × 传输效率 × 调度精度”，任何一项不成立，收益都会打折扣。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>设计选择</th><th>收益</th><th>代价</th></tr></thead><tbody><tr><td>PD 分离</td><td>独立扩缩容、SLO 隔离、按阶段选硬件</td><td>额外 KV 传输、全局调度复杂</td></tr><tr><td>全局 KVCache 池</td><td>跨实例复用、减少重复 Prefill</td><td>网络/存储成本、元数据一致性</td></tr><tr><td>缓存感知调度</td><td>提高 goodput</td><td>依赖全局状态，预测误差会影响效果</td></tr><tr><td>早拒绝</td><td>避免无效 Prefill，保护 SLO</td><td>可能误拒，影响用户体验</td></tr><tr><td>RDMA / 多网卡</td><td>高带宽、低延迟、低 CPU 占用</td><td>硬件和运维门槛高</td></tr><tr><td>热块复制</td><td>分散传输热点</td><td>占用额外容量和带宽</td></tr><tr><td>layer-wise 传输</td><td>隐藏延迟、降低显存预留</td><td>buffer 管理和流控复杂</td></tr></tbody></table><section><h2 id="91-什么时候值得用">9.1 什么时候值得用<a class="anchor" href="#91-什么时候值得用"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><ul>
+<li><strong>长上下文、多轮对话</strong>：前缀复用率高；</li>
+<li><strong>RAG / Agent</strong>：文档、工具轨迹、系统提示词被反复引用；</li>
+<li><strong>大规模集群</strong>：跨实例复用才有意义，单机缓存池收益有限；</li>
+<li><strong>有明确 SLO</strong>：TTFT/TBT 是调度器的优化目标；</li>
+<li><strong>具备 RDMA/RoCE 网络</strong>：否则可以用 TCP，但传输收益会下降。</li>
+</ul></section><section><h2 id="92-什么时候收益有限">9.2 什么时候收益有限<a class="anchor" href="#92-什么时候收益有限"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><ul>
+<li>请求前缀高度随机，缓存命中率低；</li>
+<li>集群规模小，缓存池的统计复用优势不明显；</li>
+<li>网络带宽不足，KV 传输成为新瓶颈；</li>
+<li>多租户隔离要求高，缓存不能安全共享；</li>
+<li>团队没有能力维护 RDMA、分布式存储和全局调度器。</li>
+</ul></section><section><h2 id="93-论文尚未完全解决的问题">9.3 论文尚未完全解决的问题<a class="anchor" href="#93-论文尚未完全解决的问题"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><ul>
+<li><strong>Decode 复核失败</strong>：Prefill 做完后被拒，算力浪费；</li>
+<li><strong>请求级输出长度预测</strong>：论文的早拒绝主要用系统级预测，请求级预测仍是未来工作；</li>
+<li><strong>故障容忍</strong>：论文对 failover、恢复、一致性的描述有限；开源 Store 后来补充了 HA、lease、租户配额等机制；</li>
+<li><strong>SSD 分层策略</strong>：论文更多聚焦 DRAM 缓存池，SSD 的冷热迁移细节较少；</li>
+<li><strong>多租户公平性与安全</strong>：共享缓存带来隔离和侧信道问题；</li>
+<li><strong>全局调度器的状态一致性</strong>：大规模下的索引分片、状态同步、时钟偏差都需要工程打磨。</li>
+</ul><hr></section></section>
+<section><h1 id="10-总结">10. 总结<a class="anchor" href="#10-总结"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p>Mooncake 的设计可以浓缩成三句话：</p><ol>
+<li><strong>PD 分离只是手段，KVCache 全局化才是核心</strong>。把 KV 从“某个实例的私有状态”变成“集群可寻址的共享资源”，Prefill 的算力就不再受实例边界限制。</li>
+<li><strong>性能来自三个乘数</strong>：缓存命中率、传输效率、调度精度。缺一个，整体收益就会塌下来。</li>
+<li><strong>用 goodput 而不是峰值 QPS 衡量系统</strong>。在 SLO 约束下，早拒绝一个必然超时的请求，比接收它再浪费 Prefill 更划算。</li>
+</ol><p>从系统设计的角度看，Mooncake 最大的启示是：<strong>把状态从计算中解耦</strong>。一旦 KVCache 可以独立存储、独立扩展、跨节点迁移，计算层就可以像无状态服务一样弹性伸缩，存储层则按容量和带宽独立扩展。这也是后来越来越多分离式推理系统共同的方向。</p><blockquote>
+<p>Mooncake 的本质，是把 LLM 推理从“每来一个请求就重新算一遍”，变成“先找缓存，找不到再算，算完存起来”。</p>
+</blockquote><hr></section>
+<section><h1 id="参考资料">参考资料<a class="anchor" href="#参考资料"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><ul>
+<li><a href="https://www.usenix.org/system/files/fast25-qin.pdf">Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot (FAST’25)</a></li>
+<li><a href="https://www.usenix.org/conference/fast25/presentation/qin">USENIX FAST’25 论文页面</a></li>
+<li><a href="https://arxiv.org/abs/2407.00079">arXiv:2407.00079</a></li>
+<li><a href="https://dl.acm.org/doi/10.1145/3773772">ACM Transactions on Storage 期刊版</a></li>
+<li><a href="https://github.com/kvcache-ai/Mooncake">kvcache-ai/Mooncake GitHub 仓库</a></li>
+<li><a href="https://github.com/kvcache-ai/Mooncake/blob/main/docs/source/design/architecture.md">Mooncake 架构文档</a></li>
+<li><a href="https://github.com/kvcache-ai/Mooncake/blob/main/docs/source/design/transfer-engine/index.md">Mooncake Transfer Engine 设计文档</a></li>
+</ul></section>  </div> <script type="module">document.addEventListener("click",function(s){const t=s.target;if(t&&t.classList.contains("copy-btn")){const c=t.closest("pre")?.querySelector("code"),i=Array.from(c?.querySelectorAll(".code:not(summary *)")??[]).map(e=>e.textContent).map(e=>e===`
+`?"":e).join(`
+`);navigator.clipboard.writeText(i);const o=t.getAttribute("data-timeout-id");o&&clearTimeout(parseInt(o)),t.classList.add("success");const n=setTimeout(()=>{t.classList.remove("success")},1e3);t.setAttribute("data-timeout-id",n.toString())}});</script> <div class="relative transition overflow-hidden bg-[var(--license-block-bg)] py-5 px-6 mb-6 rounded-xl license-container onload-animation"> <div class="transition font-bold text-black/75 dark:text-white/75"> Mooncake：以 KVCache 为中心的分离式 LLM 推理架构 </div> <a href="https://phantom9999.github.io/posts/inference/mooncake/" class="link text-[var(--primary)]"> https://phantom9999.github.io/posts/inference/mooncake/ </a> <div class="flex gap-6 mt-2"> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">作者</div> <div class="transition text-black/75 dark:text-white/75 line-clamp-2">phantom9999</div> </div> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">发布于</div> <div class="transition text-black/75 dark:text-white/75 line-clamp-2">2026-12-07</div> </div> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">许可协议</div> <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" class="link text-[var(--primary)] line-clamp-2">CC BY-NC-SA 4.0</a> </div> </div> <svg width="0.97em" height="1em" class="transition text-[15rem] absolute pointer-events-none right-6 top-1/2 -translate-y-1/2 text-black/5 dark:text-white/5" data-icon="fa6-brands:creative-commons">   <symbol id="ai:fa6-brands:creative-commons" viewBox="0 0 496 512"><path fill="currentColor" d="m245.83 214.87l-33.22 17.28c-9.43-19.58-25.24-19.93-27.46-19.93c-22.13 0-33.22 14.61-33.22 43.84c0 23.57 9.21 43.84 33.22 43.84c14.47 0 24.65-7.09 30.57-21.26l30.55 15.5c-6.17 11.51-25.69 38.98-65.1 38.98c-22.6 0-73.96-10.32-73.96-77.05c0-58.69 43-77.06 72.63-77.06c30.72-.01 52.7 11.95 65.99 35.86m143.05 0l-32.78 17.28c-9.5-19.77-25.72-19.93-27.9-19.93c-22.14 0-33.22 14.61-33.22 43.84c0 23.55 9.23 43.84 33.22 43.84c14.45 0 24.65-7.09 30.54-21.26l31 15.5c-2.1 3.75-21.39 38.98-65.09 38.98c-22.69 0-73.96-9.87-73.96-77.05c0-58.67 42.97-77.06 72.63-77.06c30.71-.01 52.58 11.95 65.56 35.86M247.56 8.05C104.74 8.05 0 123.11 0 256.05c0 138.49 113.6 248 247.56 248c129.93 0 248.44-100.87 248.44-248c0-137.87-106.62-248-248.44-248m.87 450.81c-112.54 0-203.7-93.04-203.7-202.81c0-105.42 85.43-203.27 203.72-203.27c112.53 0 202.82 89.46 202.82 203.26c-.01 121.69-99.68 202.82-202.84 202.82"/></symbol><use href="#ai:fa6-brands:creative-commons"></use>  </svg> </div> </div> </div> <div class="flex flex-col md:flex-row justify-between mb-4 gap-4 overflow-hidden w-full"> <a href="/posts/ai/ai-sandbox-runtime/" class="w-full font-bold overflow-hidden active:scale-95"> <div class="btn-card rounded-2xl w-full h-[3.75rem] max-w-full px-4 flex items-center !justify-start gap-4"> <svg width="1em" height="1em" class="text-[2rem] text-[var(--primary)]" data-icon="material-symbols:chevron-left-rounded">   <symbol id="ai:material-symbols:chevron-left-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="m10.8 12l3.9 3.9q.275.275.275.7t-.275.7t-.7.275t-.7-.275l-4.6-4.6q-.15-.15-.212-.325T8.425 12t.063-.375t.212-.325l4.6-4.6q.275-.275.7-.275t.7.275t.275.7t-.275.7z"/></symbol><use href="#ai:material-symbols:chevron-left-rounded"></use>  </svg> <div class="overflow-hidden transition overflow-ellipsis whitespace-nowrap max-w-[calc(100%_-_3rem)] text-black/75 dark:text-white/75"> AI Infra 的沙箱运行时：Firecracker、gVisor、E2B 与 Daytona </div> </div> </a> <a href="/posts/cpp-devel/cpp-logging-survey/" class="w-full font-bold overflow-hidden active:scale-95"> <div class="btn-card rounded-2xl w-full h-[3.75rem] max-w-full px-4 flex items-center !justify-end gap-4"> <div class="overflow-hidden transition overflow-ellipsis whitespace-nowrap max-w-[calc(100%_-_3rem)] text-black/75 dark:text-white/75"> C++ 日志系统调研：glog、Boost.Log、spdlog 与新一代异步方案 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="text-[2rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg> </div> </a> </div>  <div class="footer col-span-2 onload-animation hidden lg:block"> <!--<div class="border-t border-[var(&#45;&#45;primary)] mx-16 border-dashed py-8 max-w-[var(&#45;&#45;page-width)] flex flex-col items-center justify-center px-6">--><div class="transition border-t border-black/10 dark:border-white/15 my-10 border-dashed mx-32"></div> <!--<div class="transition bg-[oklch(92%_0.01_var(&#45;&#45;hue))] dark:bg-black rounded-2xl py-8 mt-4 mb-8 flex flex-col items-center justify-center px-6">--> <div class="transition border-dashed border-[oklch(85%_0.01_var(--hue))] dark:border-white/15 rounded-2xl mb-12 flex flex-col items-center justify-center px-6"> <div class="transition text-50 text-sm text-center">
+&copy; <span id="copyright-year">2026</span> phantom9999. All Rights Reserved. /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/rss.xml">RSS</a> /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/sitemap-index.xml">Sitemap</a><br>
+Powered by
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://astro.build">Astro</a> &
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://github.com/saicaca/fuwari">Fuwari</a> </div> </div> </div> </div> </main> <div class="footer col-span-2 onload-animation block lg:hidden"> <!--<div class="border-t border-[var(&#45;&#45;primary)] mx-16 border-dashed py-8 max-w-[var(&#45;&#45;page-width)] flex flex-col items-center justify-center px-6">--><div class="transition border-t border-black/10 dark:border-white/15 my-10 border-dashed mx-32"></div> <!--<div class="transition bg-[oklch(92%_0.01_var(&#45;&#45;hue))] dark:bg-black rounded-2xl py-8 mt-4 mb-8 flex flex-col items-center justify-center px-6">--> <div class="transition border-dashed border-[oklch(85%_0.01_var(--hue))] dark:border-white/15 rounded-2xl mb-12 flex flex-col items-center justify-center px-6"> <div class="transition text-50 text-sm text-center">
+&copy; <span id="copyright-year">2026</span> phantom9999. All Rights Reserved. /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/rss.xml">RSS</a> /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/sitemap-index.xml">Sitemap</a><br>
+Powered by
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://astro.build">Astro</a> &
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://github.com/saicaca/fuwari">Fuwari</a> </div> </div> </div> </div> <!-- There can't be a filter on parent element, or it will break `fixed` --><div class="back-to-top-wrapper hidden lg:block" data-astro-cid-eymb5ayk> <div id="back-to-top-btn" class="back-to-top-btn hide flex items-center rounded-2xl overflow-hidden transition" onclick="backToTop()" data-astro-cid-eymb5ayk> <button aria-label="Back to Top" class="btn-card h-[3.75rem] w-[3.75rem]" data-astro-cid-eymb5ayk> <svg width="1em" height="1em" class="mx-auto" data-astro-cid-eymb5ayk="true" data-icon="material-symbols:keyboard-arrow-up-rounded">   <symbol id="ai:material-symbols:keyboard-arrow-up-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="m12 10.8l-3.9 3.9q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7l4.6-4.6q.3-.3.7-.3t.7.3l4.6 4.6q.275.275.275.7t-.275.7t-.7.275t-.7-.275z"/></symbol><use href="#ai:material-symbols:keyboard-arrow-up-rounded"></use>  </svg> </button> </div> </div>  <script>
+function backToTop() {
+    window.scroll({ top: 0, behavior: 'smooth' });
+}
+</script> </div> </div>  <div class="absolute w-full z-0 hidden 2xl:block"> <div class="relative max-w-[var(--page-width)] mx-auto"> <!-- TOC component --> <div id="toc-wrapper" class="hidden lg:block transition absolute top-0 -right-[var(--toc-width)] w-[var(--toc-width)] items-center"> <div id="toc-inner-wrapper" class="fixed top-14 w-[var(--toc-width)] h-[calc(100vh_-_20rem)] overflow-y-scroll overflow-x-hidden hide-scrollbar"> <div id="toc" class="w-full h-full transition-swup-fade "> <div class="h-8 w-full"></div> <table-of-contents class="group"><a href="#引言用存储换计算" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">1</div><div class="transition text-sm text-50">引言：用存储换计算</div></a><a href="#1-背景prefill-与-decode-为什么必须分开" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">2</div><div class="transition text-sm text-50">1. 背景：Prefill 与 Decode 为什么必须分开</div></a><a href="#11-两个阶段的负载特征完全不同" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">1.1 两个阶段的负载特征完全不同</div></a><a href="#12-混跑带来的三种浪费" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">1.2 混跑带来的三种浪费</div></a><a href="#13-pd-分离解决了什么又带来了什么" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">1.3 PD 分离解决了什么，又带来了什么</div></a><a href="#2-mooncake-提供了哪些能力" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">3</div><div class="transition text-sm text-50">2. Mooncake 提供了哪些能力</div></a><a href="#3-整体架构" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">4</div><div class="transition text-sm text-50">3. 整体架构</div></a><a href="#31-一张图" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.1 一张图</div></a><a href="#32-组件职责" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.2 组件职责</div></a><a href="#conductor全局调度器" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">Conductor：全局调度器</div></a><a href="#prefill-pool算力密集池" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">Prefill Pool：算力密集池</div></a><a href="#decode-pool延迟敏感池" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">Decode Pool：延迟敏感池</div></a><a href="#kvcache-pool把内存和-ssd-变成缓存" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">KVCache Pool：把内存和 SSD 变成缓存</div></a><a href="#transfer-engine数据面" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">Transfer Engine：数据面</div></a><a href="#33-一次请求的完整生命周期" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.3 一次请求的完整生命周期</div></a><a href="#4-底层原理之一kvcache-池如何工作" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">5</div><div class="transition text-sm text-50">4. 底层原理之一：KVCache 池如何工作</div></a><a href="#41-分页块哈希与前缀匹配" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.1 分页、块哈希与前缀匹配</div></a><a href="#42-分层存储从-hbm-到-ssd" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.2 分层存储：从 HBM 到 SSD</div></a><a href="#43-淘汰复制与冷热分层" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.3 淘汰、复制与冷热分层</div></a><a href="#44-命中率有多高" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.4 命中率有多高</div></a><a href="#5-底层原理之二conductor-如何调度" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">6</div><div class="transition text-sm text-50">5. 底层原理之二：Conductor 如何调度</div></a><a href="#51-优化目标goodput而不是-qps" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">5.1 优化目标：goodput，而不是 QPS</div></a><a href="#52-prefill-调度估算每个候选实例的-ttft" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">5.2 Prefill 调度：估算每个候选实例的 TTFT</div></a><a href="#53-decode-调度tbt-与显存的平衡" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">5.3 Decode 调度：TBT 与显存的平衡</div></a><a href="#54-过载保护early-rejection-与预测" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">5.4 过载保护：Early Rejection 与预测</div></a><a href="#55-调度器的工程难点" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">5.5 调度器的工程难点</div></a><a href="#6-底层原理之三transfer-engine-如何搬运-kv" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">7</div><div class="transition text-sm text-50">6. 底层原理之三：Transfer Engine 如何搬运 KV</div></a><a href="#61-为什么不能只用-tcp" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">6.1 为什么不能只用 TCP</div></a><a href="#62-抽象模型segmentbuffer-与-batchtransfer" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">6.2 抽象模型：Segment、Buffer 与 BatchTransfer</div></a><a href="#63-拓扑感知与多网卡聚合" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">6.3 拓扑感知与多网卡聚合</div></a><a href="#64-连接管理与故障切换" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">6.4 连接管理与故障切换</div></a><a href="#65-与计算重叠layer-wise-传输" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">6.5 与计算重叠：layer-wise 传输</div></a><a href="#7-底层原理之四长上下文优化" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">8</div><div class="transition text-sm text-50">7. 底层原理之四：长上下文优化</div></a><a href="#71-长-prompt-难在哪里" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.1 长 prompt 难在哪里</div></a><a href="#72-chunked-pipeline-parallelismcpp" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.2 Chunked Pipeline Parallelism（CPP）</div></a><a href="#73-layer-wise-prefill-与-cpp-的配合" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.3 Layer-wise prefill 与 CPP 的配合</div></a><a href="#74-一个量级估算" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.4 一个量级估算</div></a><a href="#8-生产效果与开源生态" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">9</div><div class="transition text-sm text-50">8. 生产效果与开源生态</div></a><a href="#81-论文结果" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">8.1 论文结果</div></a><a href="#82-开源组件" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">8.2 开源组件</div></a><a href="#83-与推理框架集成" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">8.3 与推理框架集成</div></a><a href="#84-最小代码示例" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">8.4 最小代码示例</div></a><a href="#9-设计权衡与适用边界" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">10</div><div class="transition text-sm text-50">9. 设计权衡与适用边界</div></a><a href="#91-什么时候值得用" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">9.1 什么时候值得用</div></a><a href="#92-什么时候收益有限" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">9.2 什么时候收益有限</div></a><a href="#93-论文尚未完全解决的问题" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">9.3 论文尚未完全解决的问题</div></a><a href="#10-总结" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">11</div><div class="transition text-sm text-50">10. 总结</div></a><a href="#参考资料" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">12</div><div class="transition text-sm text-50">参考资料</div></a><div id="active-indicator" style="opacity: 0" class="-z-10 absolute bg-[var(--toc-btn-hover)] left-0 right-0 rounded-xl transition-all group-hover:bg-transparent border-2 border-[var(--toc-btn-hover)] group-hover:border-[var(--toc-btn-active)] border-dashed"></div></table-of-contents><script type="module">class l extends HTMLElement{tocEl=null;visibleClass="visible";observer;anchorNavTarget=null;headingIdxMap=new Map;headings=[];sections=[];tocEntries=[];active=[];activeIndicator=null;constructor(){super(),this.observer=new IntersectionObserver(this.markVisibleSection,{threshold:0})}markVisibleSection=t=>{t.forEach(e=>{const i=e.target.children[0]?.getAttribute("id"),s=i?this.headingIdxMap.get(i):void 0;s!=null&&(this.active[s]=e.isIntersecting),e.isIntersecting&&this.anchorNavTarget==e.target.firstChild&&(this.anchorNavTarget=null)}),this.active.includes(!0)||this.fallback(),this.update()};toggleActiveHeading=()=>{let t=this.active.length-1,e=this.active.length-1,i=-1;for(;t>=0&&!this.active[t];)this.tocEntries[t].classList.remove(this.visibleClass),t--;for(;t>=0&&this.active[t];)this.tocEntries[t].classList.add(this.visibleClass),e=Math.min(e,t),i=Math.max(i,t),t--;for(;t>=0;)this.tocEntries[t].classList.remove(this.visibleClass),t--;if(e>i)this.activeIndicator?.setAttribute("style","opacity: 0");else{let s=this.tocEl?.getBoundingClientRect().top||0,n=this.tocEl?.scrollTop||0,o=this.tocEntries[e].getBoundingClientRect().top-s+n,c=this.tocEntries[i].getBoundingClientRect().bottom-s+n;this.activeIndicator?.setAttribute("style",`top: ${o}px; height: ${c-o}px`)}};scrollToActiveHeading=()=>{if(this.anchorNavTarget||!this.tocEl)return;const t=document.querySelectorAll(`#toc .${this.visibleClass}`);if(!t.length)return;const e=t[0],i=t[t.length-1],s=this.tocEl.clientHeight;let n;i.getBoundingClientRect().bottom-e.getBoundingClientRect().top<.9*s?n=e.offsetTop-32:n=i.offsetTop-s*.8,this.tocEl.scrollTo({top:n,left:0,behavior:"smooth"})};update=()=>{requestAnimationFrame(()=>{this.toggleActiveHeading(),this.scrollToActiveHeading()})};fallback=()=>{if(this.sections.length)for(let t=0;t<this.sections.length;t++){let e=this.sections[t].getBoundingClientRect().top,i=this.sections[t].getBoundingClientRect().bottom;if(this.isInRange(e,0,window.innerHeight)||this.isInRange(i,0,window.innerHeight)||e<0&&i>window.innerHeight)this.markActiveHeading(t);else if(e>window.innerHeight)break}};markActiveHeading=t=>{this.active[t]=!0};handleAnchorClick=t=>{const e=t.composedPath().find(i=>i instanceof HTMLAnchorElement);if(e){const i=decodeURIComponent(e.hash?.substring(1)),s=this.headingIdxMap.get(i);s!==void 0?this.anchorNavTarget=this.headings[s]:this.anchorNavTarget=null}};isInRange(t,e,i){return e<t&&t<i}connectedCallback(){const t=document.querySelector(".prose");t?t.addEventListener("animationend",()=>{this.init()},{once:!0}):console.debug("Animation element not found")}init(){if(this.tocEl=document.getElementById("toc-inner-wrapper"),!!this.tocEl&&(this.tocEl.addEventListener("click",this.handleAnchorClick,{capture:!0}),this.activeIndicator=document.getElementById("active-indicator"),this.tocEntries=Array.from(document.querySelectorAll("#toc a[href^='#']")),this.tocEntries.length!==0)){this.sections=new Array(this.tocEntries.length),this.headings=new Array(this.tocEntries.length);for(let t=0;t<this.tocEntries.length;t++){const e=decodeURIComponent(this.tocEntries[t].hash?.substring(1)),i=document.getElementById(e),s=i?.parentElement;i instanceof HTMLElement&&s instanceof HTMLElement&&(this.headings[t]=i,this.sections[t]=s,this.headingIdxMap.set(e,t))}this.active=new Array(this.tocEntries.length).fill(!1),this.sections.forEach(t=>this.observer.observe(t)),this.fallback(),this.update()}}disconnectedCallback(){this.sections.forEach(t=>this.observer.unobserve(t)),this.observer.disconnect(),this.tocEl?.removeEventListener("click",this.handleAnchorClick)}}customElements.get("table-of-contents")||customElements.define("table-of-contents",l);</script> <div class="h-8 w-full"></div> </div> </div> </div> <!-- #toc needs to exist for Swup to work normally -->  </div> </div>  <script data-swup-ignore-script>
+(function () {
+	if (window.__live2dLoaded || document.getElementById("live2d-widget")) return;
+	window.__live2dLoaded = true;
+
+	var script = document.createElement("script");
+	script.src = "https://cdn.jsdelivr.net/npm/live2d-widget@3.1.4/lib/L2Dwidget.min.js";
+	script.async = true;
+	script.onload = function () {
+		if (window.L2Dwidget && !document.getElementById("live2d-widget")) {
+			window.L2Dwidget.init({
+				model: {
+					jsonPath: "https://cdn.jsdelivr.net/npm/live2d-widget-model-haruto@1.0.5/assets/haruto.model.json",
+				},
+				display: {
+					position: "right",
+					width: 150,
+					height: 300,
+				},
+				mobile: {
+					show: true,
+				},
+				react: {
+					opacity: 0.85,
+				},
+			});
+		}
+	};
+	document.body.appendChild(script);
+})();
+</script> <!-- increase the page height during page transition to prevent the scrolling animation from jumping --> <div id="page-height-extend" class="hidden h-[300vh]" data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"></div>  <script type="module" src="/_astro/Layout.astro_astro_type_script_index_0_lang.DAHrxWCB.js"></script> <script type="module" src="/_astro/Layout.astro_astro_type_script_index_1_lang.MU99O3qn.js"></script></body></html>
