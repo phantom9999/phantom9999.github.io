@@ -1,6 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
+    <loc>https://phantom9999.github.io/posts/ai/ai-interview-agent-application/</loc>
+    <lastmod>2026-12-09</lastmod>
+  </url>
+  <url>
+    <loc>https://phantom9999.github.io/posts/ai/ai-interview-practice-platforms/</loc>
+    <lastmod>2026-12-09</lastmod>
+  </url>
+  <url>
+    <loc>https://phantom9999.github.io/posts/ai/ai-interview-harness-engineering/</loc>
+    <lastmod>2026-12-09</lastmod>
+  </url>
+  <url>
+    <loc>https://phantom9999.github.io/posts/ai/ai-interview-llm-algorithm/</loc>
+    <lastmod>2026-12-09</lastmod>
+  </url>
+  <url>
     <loc>https://phantom9999.github.io/posts/ai/long-task-orchestration/</loc>
     <lastmod>2026-12-08</lastmod>
   </url>

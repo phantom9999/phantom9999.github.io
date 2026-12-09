@@ -1,0 +1,1116 @@
+<!DOCTYPE html><html lang="zh-CN" class="bg-[var(--page-bg)] transition text-[14px] md:text-[16px]" data-overlayscrollbars-initialize data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"> <head><title>Agent 应用面试：岗位画像、题型、系统设计与 7/14/30 天规划 - phantom9999的博客</title><meta charset="UTF-8"><meta name="description" content="从 Agent 与 Workflow 的边界讲到工具、记忆、多 Agent、评估与安全，给出可直接复用的系统设计框架和项目复盘模板"><meta name="author" content="phantom9999"><meta property="og:site_name" content="phantom9999的博客"><meta property="og:url" content="https://phantom9999.github.io/posts/ai/ai-interview-agent-application/"><meta property="og:title" content="Agent 应用面试：岗位画像、题型、系统设计与 7/14/30 天规划 - phantom9999的博客"><meta property="og:description" content="从 Agent 与 Workflow 的边界讲到工具、记忆、多 Agent、评估与安全，给出可直接复用的系统设计框架和项目复盘模板"><meta property="og:type" content="article"><meta name="twitter:card" content="summary_large_image"><meta property="twitter:url" content="https://phantom9999.github.io/posts/ai/ai-interview-agent-application/"><meta name="twitter:title" content="Agent 应用面试：岗位画像、题型、系统设计与 7/14/30 天规划 - phantom9999的博客"><meta name="twitter:description" content="从 Agent 与 Workflow 的边界讲到工具、记忆、多 Agent、评估与安全，给出可直接复用的系统设计框架和项目复盘模板"><meta name="viewport" content="width=device-width"><meta name="generator" content="Astro v5.13.10"><link rel="icon" href="/favicon/favicon-light-32.png" sizes="32x32" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-light-128.png" sizes="128x128" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-light-180.png" sizes="180x180" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-light-192.png" sizes="192x192" media="(prefers-color-scheme: light)"><link rel="icon" href="/favicon/favicon-dark-32.png" sizes="32x32" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon/favicon-dark-128.png" sizes="128x128" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon/favicon-dark-180.png" sizes="180x180" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon/favicon-dark-192.png" sizes="192x192" media="(prefers-color-scheme: dark)"><!-- Set the theme before the page is rendered to avoid a flash --><script>(function(){const DEFAULT_THEME = "auto";
+const LIGHT_MODE = "light";
+const DARK_MODE = "dark";
+const AUTO_MODE = "auto";
+const BANNER_HEIGHT_EXTEND = 30;
+const PAGE_WIDTH = 75;
+const configHue = 250;
+
+			// Load the theme from local storage
+			const theme = localStorage.getItem('theme') || DEFAULT_THEME;
+			switch (theme) {
+				case LIGHT_MODE:
+					document.documentElement.classList.remove('dark');
+					break
+				case DARK_MODE:
+					document.documentElement.classList.add('dark');
+					break
+				case AUTO_MODE:
+					if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+						document.documentElement.classList.add('dark');
+					} else {
+						document.documentElement.classList.remove('dark');
+					}
+			}
+
+			// Load the hue from local storage
+			const hue = localStorage.getItem('hue') || configHue;
+			document.documentElement.style.setProperty('--hue', hue);
+
+			// calculate the --banner-height-extend, which needs to be a multiple of 4 to avoid blurry text
+			let offset = Math.floor(window.innerHeight * (BANNER_HEIGHT_EXTEND / 100));
+			offset = offset - offset % 4;
+			document.documentElement.style.setProperty('--banner-height-extend', `${offset}px`);
+		})();</script><!-- defines global css variables. This will be applied to <html> <body> and some other elements idk why --><script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Agent 应用面试：岗位画像、题型、系统设计与 7/14/30 天规划","description":"从 Agent 与 Workflow 的边界讲到工具、记忆、多 Agent、评估与安全，给出可直接复用的系统设计框架和项目复盘模板","keywords":["agent","interview","llm","tool-calling","mcp","multi-agent","rag","evaluation"],"author":{"@type":"Person","name":"phantom9999","url":"https://phantom9999.github.io/"},"datePublished":"2026-12-09","inLanguage":"zh-CN"}</script><link rel="alternate" type="application/rss+xml" title="phantom9999" href="https://phantom9999.github.io/rss.xml"><link rel="stylesheet" href="/_astro/Layout.DSulWsr7.css">
+<link rel="stylesheet" href="/_astro/Layout.y4KPJ9hc.css">
+<link rel="stylesheet" href="/_astro/_page_.CyBUf5TW.css">
+<link rel="stylesheet" href="/_astro/_page_.ZlghMKVQ.css">
+<link rel="stylesheet" href="/_astro/about.BtniRLn_.css">
+<style>input.svelte-1wah7ro:focus{outline:0}.search-panel.svelte-1wah7ro{max-height:calc(100vh - 100px);overflow-y:auto}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k){-webkit-appearance:none;height:1.5rem;background-image:var(--color-selection-bar);transition:background-image .15s ease-in-out}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb:active{background:#fff9}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;border-width:0;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb:active{background:#fff9}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb:active{background:#fff9}
+</style><script type="module" src="/_astro/page.Tt-aWRBE.js"></script></head> <body class=" min-h-screen transition " data-overlayscrollbars-initialize data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"> <div id="config-carrier" data-hue="250"></div>    <div id="top-row" class="z-50 pointer-events-none relative transition-all duration-700 max-w-[var(--page-width)] px-0 md:px-4 mx-auto"> <div id="navbar-wrapper" class="pointer-events-auto sticky top-0 transition-all"> <div id="navbar" class="z-50 onload-animation"> <div class="absolute h-8 left-0 right-0 -top-8 bg-[var(--card-bg)] transition"></div> <!-- used for onload animation --> <div class="card-base !overflow-visible max-w-[var(--page-width)] h-[4.5rem] !rounded-t-none mx-auto flex items-center justify-between px-4"> <a href="/" class="btn-plain scale-animation rounded-lg h-[3.25rem] px-5 font-bold active:scale-95"> <div class="flex flex-row text-[var(--primary)] items-center text-md"> <svg width="1em" height="1em" class="text-[1.75rem] mb-1 mr-2" data-icon="material-symbols:home-outline-rounded">   <symbol id="ai:material-symbols:home-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M6 19h3v-5q0-.425.288-.712T10 13h4q.425 0 .713.288T15 14v5h3v-9l-6-4.5L6 10zm-2 0v-9q0-.475.213-.9t.587-.7l6-4.5q.525-.4 1.2-.4t1.2.4l6 4.5q.375.275.588.7T20 10v9q0 .825-.588 1.413T18 21h-4q-.425 0-.712-.288T13 20v-5h-2v5q0 .425-.288.713T10 21H6q-.825 0-1.412-.587T4 19m8-6.75"/></symbol><use href="#ai:material-symbols:home-outline-rounded"></use>  </svg> phantom9999的博客 </div> </a> <div class="hidden md:flex"> <a aria-label="主页" href="/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 主页  </div> </a><a aria-label="归档" href="/archive/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 归档  </div> </a><a aria-label="C++开发" href="/archive/?category=cpp-devel" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> C++开发  </div> </a><a aria-label="模型推理" href="/archive/?category=inference" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 模型推理  </div> </a><a aria-label="AI辅助" href="/archive/?category=ai" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> AI辅助  </div> </a><a aria-label="随笔" href="/archive/?category=essay" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 随笔  </div> </a><a aria-label="关于" href="/about/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> 关于  </div> </a><a aria-label="GitHub" href="https://github.com/phantom9999" target="_blank" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> GitHub <svg width="1em" height="1em" class="text-[0.875rem] transition -translate-y-[1px] ml-1 text-black/[0.2] dark:text-white/[0.2]" data-icon="fa6-solid:arrow-up-right-from-square">   <symbol id="ai:fa6-solid:arrow-up-right-from-square" viewBox="0 0 512 512"><path fill="currentColor" d="M320 0c-17.7 0-32 14.3-32 32s14.3 32 32 32h82.7L201.4 265.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L448 109.3V192c0 17.7 14.3 32 32 32s32-14.3 32-32V32c0-17.7-14.3-32-32-32zM80 32C35.8 32 0 67.8 0 112v320c0 44.2 35.8 80 80 80h320c44.2 0 80-35.8 80-80V320c0-17.7-14.3-32-32-32s-32 14.3-32 32v112c0 8.8-7.2 16-16 16H80c-8.8 0-16-7.2-16-16V112c0-8.8 7.2-16 16-16h112c17.7 0 32-14.3 32-32s-14.3-32-32-32z"/></symbol><use href="#ai:fa6-solid:arrow-up-right-from-square"></use>  </svg> </div> </a> </div> <div class="flex"> <!--<SearchPanel client:load>--> <style>astro-island,astro-slot,astro-static-slot{display:contents}</style><script>(()=>{var e=async t=>{await(await t())()};(self.Astro||(self.Astro={})).only=e;window.dispatchEvent(new Event("astro:only"));})();</script><script>(()=>{var A=Object.defineProperty;var g=(i,o,a)=>o in i?A(i,o,{enumerable:!0,configurable:!0,writable:!0,value:a}):i[o]=a;var d=(i,o,a)=>g(i,typeof o!="symbol"?o+"":o,a);{let i={0:t=>m(t),1:t=>a(t),2:t=>new RegExp(t),3:t=>new Date(t),4:t=>new Map(a(t)),5:t=>new Set(a(t)),6:t=>BigInt(t),7:t=>new URL(t),8:t=>new Uint8Array(t),9:t=>new Uint16Array(t),10:t=>new Uint32Array(t),11:t=>1/0*t},o=t=>{let[l,e]=t;return l in i?i[l](e):void 0},a=t=>t.map(o),m=t=>typeof t!="object"||t===null?t:Object.fromEntries(Object.entries(t).map(([l,e])=>[l,o(e)]));class y extends HTMLElement{constructor(){super(...arguments);d(this,"Component");d(this,"hydrator");d(this,"hydrate",async()=>{var b;if(!this.hydrator||!this.isConnected)return;let e=(b=this.parentElement)==null?void 0:b.closest("astro-island[ssr]");if(e){e.addEventListener("astro:hydrate",this.hydrate,{once:!0});return}let c=this.querySelectorAll("astro-slot"),n={},h=this.querySelectorAll("template[data-astro-template]");for(let r of h){let s=r.closest(this.tagName);s!=null&&s.isSameNode(this)&&(n[r.getAttribute("data-astro-template")||"default"]=r.innerHTML,r.remove())}for(let r of c){let s=r.closest(this.tagName);s!=null&&s.isSameNode(this)&&(n[r.getAttribute("name")||"default"]=r.innerHTML)}let p;try{p=this.hasAttribute("props")?m(JSON.parse(this.getAttribute("props"))):{}}catch(r){let s=this.getAttribute("component-url")||"<unknown>",v=this.getAttribute("component-export");throw v&&(s+=` (export ${v})`),console.error(`[hydrate] Error parsing props for component ${s}`,this.getAttribute("props"),r),r}let u;await this.hydrator(this)(this.Component,p,n,{client:this.getAttribute("client")}),this.removeAttribute("ssr"),this.dispatchEvent(new CustomEvent("astro:hydrate"))});d(this,"unmount",()=>{this.isConnected||this.dispatchEvent(new CustomEvent("astro:unmount"))})}disconnectedCallback(){document.removeEventListener("astro:after-swap",this.unmount),document.addEventListener("astro:after-swap",this.unmount,{once:!0})}connectedCallback(){if(!this.hasAttribute("await-children")||document.readyState==="interactive"||document.readyState==="complete")this.childrenConnectedCallback();else{let e=()=>{document.removeEventListener("DOMContentLoaded",e),c.disconnect(),this.childrenConnectedCallback()},c=new MutationObserver(()=>{var n;((n=this.lastChild)==null?void 0:n.nodeType)===Node.COMMENT_NODE&&this.lastChild.nodeValue==="astro:end"&&(this.lastChild.remove(),e())});c.observe(this,{childList:!0}),document.addEventListener("DOMContentLoaded",e)}}async childrenConnectedCallback(){let e=this.getAttribute("before-hydration-url");e&&await import(e),this.start()}async start(){let e=JSON.parse(this.getAttribute("opts")),c=this.getAttribute("client");if(Astro[c]===void 0){window.addEventListener(`astro:${c}`,()=>this.start(),{once:!0});return}try{await Astro[c](async()=>{let n=this.getAttribute("renderer-url"),[h,{default:p}]=await Promise.all([import(this.getAttribute("component-url")),n?import(n):()=>()=>{}]),u=this.getAttribute("component-export")||"default";if(!u.includes("."))this.Component=h[u];else{this.Component=h;for(let f of u.split("."))this.Component=this.Component[f]}return this.hydrator=p,this.hydrate},e,this)}catch(n){console.error(`[astro-island] Error hydrating ${this.getAttribute("component-url")}`,n)}}attributeChangedCallback(){this.hydrate()}}d(y,"observedAttributes",["props"]),customElements.get("astro-island")||customElements.define("astro-island",y)}})();</script><astro-island uid="Z1CiAyk" component-url="/_astro/Search.Do4SXDLo.js" component-export="default" renderer-url="/_astro/client.svelte.BtEbdPyR.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;Search&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> <button aria-label="Display Settings" class="btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="display-settings-switch"> <svg width="1em" height="1em" class="text-[1.25rem]" data-icon="material-symbols:palette-outline">   <symbol id="ai:material-symbols:palette-outline" viewBox="0 0 24 24"><path fill="currentColor" d="M12 22q-2.05 0-3.875-.788t-3.187-2.15t-2.15-3.187T2 12q0-2.075.813-3.9t2.2-3.175T8.25 2.788T12.2 2q2 0 3.775.688t3.113 1.9t2.125 2.875T22 11.05q0 2.875-1.75 4.413T16 17h-1.85q-.225 0-.312.125t-.088.275q0 .3.375.863t.375 1.287q0 1.25-.687 1.85T12 22m-5.5-9q.65 0 1.075-.425T8 11.5t-.425-1.075T6.5 10t-1.075.425T5 11.5t.425 1.075T6.5 13m3-4q.65 0 1.075-.425T11 7.5t-.425-1.075T9.5 6t-1.075.425T8 7.5t.425 1.075T9.5 9m5 0q.65 0 1.075-.425T16 7.5t-.425-1.075T14.5 6t-1.075.425T13 7.5t.425 1.075T14.5 9m3 4q.65 0 1.075-.425T19 11.5t-.425-1.075T17.5 10t-1.075.425T16 11.5t.425 1.075T17.5 13M12 20q.225 0 .363-.125t.137-.325q0-.35-.375-.825T11.75 17.3q0-1.05.725-1.675T14.25 15H16q1.65 0 2.825-.962T20 11.05q0-3.025-2.312-5.038T12.2 4Q8.8 4 6.4 6.325T4 12q0 3.325 2.338 5.663T12 20"/></symbol><use href="#ai:material-symbols:palette-outline"></use>  </svg> </button> <astro-island uid="OXTab" component-url="/_astro/LightDarkSwitch.BA2kylGE.js" component-export="default" renderer-url="/_astro/client.svelte.BtEbdPyR.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;LightDarkSwitch&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> <button aria-label="Menu" name="Nav Menu" class="btn-plain scale-animation rounded-lg w-11 h-11 active:scale-90 md:!hidden" id="nav-menu-switch"> <svg width="1em" height="1em" class="text-[1.25rem]" data-icon="material-symbols:menu-rounded">   <symbol id="ai:material-symbols:menu-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M4 18q-.425 0-.712-.288T3 17t.288-.712T4 16h16q.425 0 .713.288T21 17t-.288.713T20 18zm0-5q-.425 0-.712-.288T3 12t.288-.712T4 11h16q.425 0 .713.288T21 12t-.288.713T20 13zm0-5q-.425 0-.712-.288T3 7t.288-.712T4 6h16q.425 0 .713.288T21 7t-.288.713T20 8z"/></symbol><use href="#ai:material-symbols:menu-rounded"></use>  </svg> </button> </div> <div id="nav-menu-panel" class="float-panel float-panel-closed absolute transition-all fixed right-4 px-2 py-2"> <a href="/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 主页 </div> <svg width="1em" height="1em" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <symbol id="ai:material-symbols:chevron-right-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M12.6 12L8.7 8.1q-.275-.275-.275-.7t.275-.7t.7-.275t.7.275l4.6 4.6q.15.15.213.325t.062.375t-.062.375t-.213.325l-4.6 4.6q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7z"/></symbol><use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 归档 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=cpp-devel" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> C++开发 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=inference" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 模型推理 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=ai" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> AI辅助 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/?category=essay" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 随笔 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/about/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> 关于 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="https://github.com/phantom9999" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        " target="_blank"> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> GitHub </div>  <svg width="1em" height="1em" viewBox="0 0 512 512" class="transition text-[0.75rem] text-black/25 dark:text-white/25 -translate-x-1" data-icon="fa6-solid:arrow-up-right-from-square">   <use href="#ai:fa6-solid:arrow-up-right-from-square"></use>  </svg> </a> </div> <astro-island uid="1GTYTO" component-url="/_astro/DisplaySettings.CekAE7bS.js" component-export="default" renderer-url="/_astro/client.svelte.BtEbdPyR.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;DisplaySettings&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> </div> </div> <script type="module">function c(){localStorage.theme==="dark"?(document.documentElement.classList.remove("dark"),localStorage.theme="light"):(document.documentElement.classList.add("dark"),localStorage.theme="dark")}function o(){let t=document.getElementById("scheme-switch");t&&(t.onclick=function(){c()});let n=document.getElementById("display-settings-switch");n&&(n.onclick=function(){let e=document.getElementById("display-setting");e&&e.classList.toggle("float-panel-closed")});let l=document.getElementById("nav-menu-switch");l&&(l.onclick=function(){let e=document.getElementById("nav-menu-panel");e&&e.classList.toggle("float-panel-closed")})}o();</script> <script>(function(){const scriptUrl = "/pagefind/pagefind.js";
+
+async function loadPagefind() {
+    try {
+        const response = await fetch(scriptUrl, { method: 'HEAD' });
+        if (!response.ok) {
+            throw new Error(`Pagefind script not found: ${response.status}`);
+        }
+
+        const pagefind = await import(scriptUrl);
+
+        await pagefind.options({
+            excerptLength: 20
+        });
+
+        window.pagefind = pagefind;
+
+        document.dispatchEvent(new CustomEvent('pagefindready'));
+        console.log('Pagefind loaded and initialized successfully, event dispatched.');
+    } catch (error) {
+        console.error('Failed to load Pagefind:', error);
+        window.pagefind = {
+            search: () => Promise.resolve({ results: [] }),
+            options: () => Promise.resolve(),
+        };
+        document.dispatchEvent(new CustomEvent('pagefindloaderror'));
+        console.log('Pagefind load error, event dispatched.');
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadPagefind);
+} else {
+    loadPagefind();
+}
+})();</script> </div> </div>   <div class="absolute w-full z-30 pointer-events-none" style="top: 5.5rem"> <!-- The pointer-events-none here prevent blocking the click event of the TOC --> <div class="relative max-w-[var(--page-width)] mx-auto pointer-events-auto"> <div id="main-grid" class="transition duration-700 w-full left-0 right-0 grid grid-cols-[17.5rem_auto] grid-rows-[auto_1fr_auto] lg:grid-rows-[auto]
+    mx-auto gap-4 px-0 md:px-4"> <!-- Banner image credit -->  <div id="sidebar" class="mb-4 row-start-2 row-end-3 col-span-2 lg:row-start-1 lg:row-end-2 lg:col-span-1 lg:max-w-[17.5rem] onload-animation w-full"> <div class="flex flex-col w-full gap-4 mb-4"> <div class="card-base p-3"> <a aria-label="Go to About Page" href="/about/" class="group block relative mx-auto mt-1 lg:mx-0 lg:mt-0 mb-3
+       max-w-[12rem] lg:max-w-none overflow-hidden rounded-xl active:scale-95"> <div class="absolute transition pointer-events-none group-hover:bg-black/30 group-active:bg-black/50
+        w-full h-full z-50 flex items-center justify-center"> <svg width="1.13em" height="1em" class="transition opacity-0 scale-90 group-hover:scale-100 group-hover:opacity-100 text-white text-5xl" data-icon="fa6-regular:address-card">   <symbol id="ai:fa6-regular:address-card" viewBox="0 0 576 512"><path fill="currentColor" d="M512 80c8.8 0 16 7.2 16 16v320c0 8.8-7.2 16-16 16H64c-8.8 0-16-7.2-16-16V96c0-8.8 7.2-16 16-16zM64 32C28.7 32 0 60.7 0 96v320c0 35.3 28.7 64 64 64h448c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64zm144 224a64 64 0 1 0 0-128a64 64 0 1 0 0 128m-32 32c-44.2 0-80 35.8-80 80c0 8.8 7.2 16 16 16h192c8.8 0 16-7.2 16-16c0-44.2-35.8-80-80-80zm200-144c-13.3 0-24 10.7-24 24s10.7 24 24 24h80c13.3 0 24-10.7 24-24s-10.7-24-24-24zm0 96c-13.3 0-24 10.7-24 24s10.7 24 24 24h80c13.3 0 24-10.7 24-24s-10.7-24-24-24z"/></symbol><use href="#ai:fa6-regular:address-card"></use>  </svg> </div> <div class="mx-auto lg:w-full h-full lg:mt-0  overflow-hidden relative"> <div class="transition absolute inset-0 dark:bg-black/10 bg-opacity-50 pointer-events-none"></div> <img src="/_astro/demo-avatar.CxcI0ivM_1nbuVe.webp" alt="Profile Image of the Author" style="object-position: center" loading="lazy" decoding="async" fetchpriority="auto" width="512" height="512" class="w-full h-full object-cover">  </div> </a> <div class="px-2"> <div class="font-bold text-xl text-center mb-1 dark:text-neutral-50 transition">phantom9999</div> <div class="h-1 w-5 bg-[var(--primary)] mx-auto rounded-full mb-2 transition"></div> <div class="text-center text-neutral-400 mb-2.5 transition">C++ / 搜广推 / 模型推理 / AI 工具实践</div> <div class="flex flex-wrap gap-2 justify-center mb-1">  <a rel="me" aria-label="GitHub" href="https://github.com/phantom9999" target="_blank" class="btn-regular rounded-lg h-10 gap-2 px-3 font-bold active:scale-95"> <svg width="0.97em" height="1em" class="text-[1.5rem]" data-icon="fa6-brands:github">   <symbol id="ai:fa6-brands:github" viewBox="0 0 496 512"><path fill="currentColor" d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6c-3.3.3-5.6-1.3-5.6-3.6c0-2 2.3-3.6 5.2-3.6c3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9c2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9c.3 2 2.9 3.3 5.9 2.6c2.9-.7 4.9-2.6 4.6-4.6c-.3-1.9-3-3.2-5.9-2.9M244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2c12.8 2.3 17.3-5.6 17.3-12.1c0-6.2-.3-40.4-.3-61.4c0 0-70 15-84.7-29.8c0 0-11.4-29.1-27.8-36.6c0 0-22.9-15.7 1.6-15.4c0 0 24.9 2 38.6 25.8c21.9 38.6 58.6 27.5 72.9 20.9c2.3-16 8.8-27.1 16-33.7c-55.9-6.2-112.3-14.3-112.3-110.5c0-27.5 7.6-41.3 23.6-58.9c-2.6-6.5-11.1-33.3 2.6-67.9c20.9-6.5 69 27 69 27c20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27c13.7 34.7 5.2 61.4 2.6 67.9c16 17.7 25.8 31.5 25.8 58.9c0 96.5-58.9 104.2-114.8 110.5c9.2 7.9 17 22.9 17 46.4c0 33.7-.3 75.4-.3 83.6c0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252C496 113.3 383.5 8 244.8 8M97.2 352.9c-1.3 1-1 3.3.7 5.2c1.6 1.6 3.9 2.3 5.2 1c1.3-1 1-3.3-.7-5.2c-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9c1.6 1 3.6.7 4.3-.7c.7-1.3-.3-2.9-2.3-3.9c-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2c2.3 2.3 5.2 2.6 6.5 1c1.3-1.3.7-4.3-1.3-6.2c-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2c-1.4-2.3-4-3.3-5.6-2"/></symbol><use href="#ai:fa6-brands:github"></use>  </svg> GitHub </a> </div> </div> </div> </div> <div id="sidebar-sticky" class="transition-all duration-700 flex flex-col w-full gap-4 top-4 sticky top-4"> <widget-layout data-id="categories" data-is-collapsed="true" class="pb-4 card-base onload-animation" style="animation-delay: 150ms; --collapsedHeight: 7.5rem;" data-astro-cid-ucso7hve="true"> <div class="font-bold transition text-lg text-neutral-900 dark:text-neutral-100 relative ml-8 mt-4 mb-2
+        before:w-1 before:h-4 before:rounded-md before:bg-[var(--primary)]
+        before:absolute before:left-[-16px] before:top-[5.5px]" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">分类</div> <div id="categories" class="collapse-wrapper px-4 overflow-hidden collapsed" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <a href="/archive/?category=ai" aria-label="View all posts in the ai category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> ai </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 11 </div> </div> </button> </a><a href="/archive/?category=cpp-devel" aria-label="View all posts in the cpp-devel category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> cpp-devel </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 20 </div> </div> </button> </a><a href="/archive/?category=essay" aria-label="View all posts in the essay category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> essay </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 9 </div> </div> </button> </a><a href="/archive/?category=inference" aria-label="View all posts in the inference category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> inference </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 14 </div> </div> </button> </a><a href="/archive/?category=nodejs" aria-label="View all posts in the nodejs category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> nodejs </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 5 </div> </div> </button> </a> </div> <div class="expand-btn px-4 -mb-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <button class="btn-plain rounded-lg w-full h-9" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <div class="text-[var(--primary)] flex items-center justify-center gap-2 -translate-x-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <svg width="1em" height="1em" class="text-[1.75rem]" data-astro-cid-ucso7hve="true" data-icon="material-symbols:more-horiz">   <symbol id="ai:material-symbols:more-horiz" viewBox="0 0 24 24"><path fill="currentColor" d="M6 14q-.825 0-1.412-.587T4 12t.588-1.412T6 10t1.413.588T8 12t-.587 1.413T6 14m6 0q-.825 0-1.412-.587T10 12t.588-1.412T12 10t1.413.588T14 12t-.587 1.413T12 14m6 0q-.825 0-1.412-.587T16 12t.588-1.412T18 10t1.413.588T20 12t-.587 1.413T18 14"/></symbol><use href="#ai:material-symbols:more-horiz"></use>  </svg> 更多 </div> </button> </div> </widget-layout>  <script type="module">class d extends HTMLElement{constructor(){if(super(),this.dataset.isCollapsed!=="true")return;const e=this.dataset.id,t=this.querySelector(".expand-btn"),s=this.querySelector(`#${e}`);t.addEventListener("click",()=>{s.classList.remove("collapsed"),t.classList.add("hidden")})}}customElements.get("widget-layout")||customElements.define("widget-layout",d);</script> <widget-layout data-id="tags" data-is-collapsed="true" class="pb-4 card-base onload-animation" style="animation-delay: 200ms; --collapsedHeight: 7.5rem;" data-astro-cid-ucso7hve="true"> <div class="font-bold transition text-lg text-neutral-900 dark:text-neutral-100 relative ml-8 mt-4 mb-2
+        before:w-1 before:h-4 before:rounded-md before:bg-[var(--primary)]
+        before:absolute before:left-[-16px] before:top-[5.5px]" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">标签</div> <div id="tags" class="collapse-wrapper px-4 overflow-hidden collapsed" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">  <div class="flex gap-2 flex-wrap"> <a href="/archive/?tag=abseil" aria-label="View all posts with the abseil tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  abseil </a><a href="/archive/?tag=agent" aria-label="View all posts with the agent tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  agent </a><a href="/archive/?tag=Agent" aria-label="View all posts with the Agent tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Agent </a><a href="/archive/?tag=AI" aria-label="View all posts with the AI tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AI </a><a href="/archive/?tag=ai" aria-label="View all posts with the ai tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  ai </a><a href="/archive/?tag=ai-infra" aria-label="View all posts with the ai-infra tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  ai-infra </a><a href="/archive/?tag=ai-memory" aria-label="View all posts with the ai-memory tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  ai-memory </a><a href="/archive/?tag=AI%E5%86%99%E4%BD%9C" aria-label="View all posts with the AI写作 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AI写作 </a><a href="/archive/?tag=alignment" aria-label="View all posts with the alignment tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  alignment </a><a href="/archive/?tag=anthropic" aria-label="View all posts with the anthropic tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  anthropic </a><a href="/archive/?tag=antigravity" aria-label="View all posts with the antigravity tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  antigravity </a><a href="/archive/?tag=AOTInductor" aria-label="View all posts with the AOTInductor tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AOTInductor </a><a href="/archive/?tag=apollo" aria-label="View all posts with the apollo tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  apollo </a><a href="/archive/?tag=asio" aria-label="View all posts with the asio tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  asio </a><a href="/archive/?tag=async" aria-label="View all posts with the async tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  async </a><a href="/archive/?tag=Beam%20Search" aria-label="View all posts with the Beam Search tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Beam Search </a><a href="/archive/?tag=benchmark" aria-label="View all posts with the benchmark tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  benchmark </a><a href="/archive/?tag=boost" aria-label="View all posts with the boost tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  boost </a><a href="/archive/?tag=brpc" aria-label="View all posts with the brpc tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  brpc </a><a href="/archive/?tag=bthread" aria-label="View all posts with the bthread tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  bthread </a><a href="/archive/?tag=c%2B%2B" aria-label="View all posts with the c++ tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  c++ </a><a href="/archive/?tag=C%2B%2B" aria-label="View all posts with the C++ tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  C++ </a><a href="/archive/?tag=Cache" aria-label="View all posts with the Cache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Cache </a><a href="/archive/?tag=career" aria-label="View all posts with the career tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  career </a><a href="/archive/?tag=clash" aria-label="View all posts with the clash tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  clash </a><a href="/archive/?tag=clash-verge" aria-label="View all posts with the clash-verge tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  clash-verge </a><a href="/archive/?tag=claude-code" aria-label="View all posts with the claude-code tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  claude-code </a><a href="/archive/?tag=Claude-Code" aria-label="View all posts with the Claude-Code tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Claude-Code </a><a href="/archive/?tag=claude-mem" aria-label="View all posts with the claude-mem tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  claude-mem </a><a href="/archive/?tag=CLion" aria-label="View all posts with the CLion tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  CLion </a><a href="/archive/?tag=cmake" aria-label="View all posts with the cmake tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  cmake </a><a href="/archive/?tag=competition" aria-label="View all posts with the competition tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  competition </a><a href="/archive/?tag=concurrent" aria-label="View all posts with the concurrent tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  concurrent </a><a href="/archive/?tag=concurrent-hashmap" aria-label="View all posts with the concurrent-hashmap tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  concurrent-hashmap </a><a href="/archive/?tag=Context-Engineering" aria-label="View all posts with the Context-Engineering tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Context-Engineering </a><a href="/archive/?tag=context-engineering" aria-label="View all posts with the context-engineering tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  context-engineering </a><a href="/archive/?tag=cpp" aria-label="View all posts with the cpp tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  cpp </a><a href="/archive/?tag=CPU" aria-label="View all posts with the CPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  CPU </a><a href="/archive/?tag=CUDA" aria-label="View all posts with the CUDA tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  CUDA </a><a href="/archive/?tag=dag" aria-label="View all posts with the dag tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  dag </a><a href="/archive/?tag=daytona" aria-label="View all posts with the daytona tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  daytona </a><a href="/archive/?tag=deepseek" aria-label="View all posts with the deepseek tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  deepseek </a><a href="/archive/?tag=Dify" aria-label="View all posts with the Dify tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Dify </a><a href="/archive/?tag=Distributed" aria-label="View all posts with the Distributed tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Distributed </a><a href="/archive/?tag=dlopen" aria-label="View all posts with the dlopen tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  dlopen </a><a href="/archive/?tag=docker" aria-label="View all posts with the docker tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  docker </a><a href="/archive/?tag=durable-execution" aria-label="View all posts with the durable-execution tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  durable-execution </a><a href="/archive/?tag=e2b" aria-label="View all posts with the e2b tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  e2b </a><a href="/archive/?tag=Embedding" aria-label="View all posts with the Embedding tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Embedding </a><a href="/archive/?tag=evaluation" aria-label="View all posts with the evaluation tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  evaluation </a><a href="/archive/?tag=fast25" aria-label="View all posts with the fast25 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  fast25 </a><a href="/archive/?tag=fiber" aria-label="View all posts with the fiber tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  fiber </a><a href="/archive/?tag=firecracker" aria-label="View all posts with the firecracker tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  firecracker </a><a href="/archive/?tag=folly" aria-label="View all posts with the folly tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  folly </a><a href="/archive/?tag=github%20pages" aria-label="View all posts with the github pages tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  github pages </a><a href="/archive/?tag=glog" aria-label="View all posts with the glog tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  glog </a><a href="/archive/?tag=google" aria-label="View all posts with the google tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  google </a><a href="/archive/?tag=GPU" aria-label="View all posts with the GPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  GPU </a><a href="/archive/?tag=graph%20engine" aria-label="View all posts with the graph engine tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  graph engine </a><a href="/archive/?tag=grpc" aria-label="View all posts with the grpc tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  grpc </a><a href="/archive/?tag=gvisor" aria-label="View all posts with the gvisor tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  gvisor </a><a href="/archive/?tag=harness" aria-label="View all posts with the harness tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  harness </a><a href="/archive/?tag=hexo" aria-label="View all posts with the hexo tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  hexo </a><a href="/archive/?tag=hiredis" aria-label="View all posts with the hiredis tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  hiredis </a><a href="/archive/?tag=HNSW" aria-label="View all posts with the HNSW tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  HNSW </a><a href="/archive/?tag=interview" aria-label="View all posts with the interview tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  interview </a><a href="/archive/?tag=javascript" aria-label="View all posts with the javascript tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  javascript </a><a href="/archive/?tag=jemalloc" aria-label="View all posts with the jemalloc tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  jemalloc </a><a href="/archive/?tag=jeprof" aria-label="View all posts with the jeprof tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  jeprof </a><a href="/archive/?tag=Jetbrains" aria-label="View all posts with the Jetbrains tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Jetbrains </a><a href="/archive/?tag=js" aria-label="View all posts with the js tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  js </a><a href="/archive/?tag=kv-cache" aria-label="View all posts with the kv-cache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  kv-cache </a><a href="/archive/?tag=kvcache" aria-label="View all posts with the kvcache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  kvcache </a><a href="/archive/?tag=lib" aria-label="View all posts with the lib tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  lib </a><a href="/archive/?tag=llm" aria-label="View all posts with the llm tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  llm </a><a href="/archive/?tag=llm-serving" aria-label="View all posts with the llm-serving tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  llm-serving </a><a href="/archive/?tag=logging" aria-label="View all posts with the logging tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  logging </a><a href="/archive/?tag=lru-cache" aria-label="View all posts with the lru-cache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  lru-cache </a><a href="/archive/?tag=mcp" aria-label="View all posts with the mcp tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  mcp </a><a href="/archive/?tag=memory%20leak" aria-label="View all posts with the memory leak tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  memory leak </a><a href="/archive/?tag=microvm" aria-label="View all posts with the microvm tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  microvm </a><a href="/archive/?tag=model" aria-label="View all posts with the model tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  model </a><a href="/archive/?tag=moe" aria-label="View all posts with the moe tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  moe </a><a href="/archive/?tag=mooncake" aria-label="View all posts with the mooncake tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  mooncake </a><a href="/archive/?tag=MPI" aria-label="View all posts with the MPI tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  MPI </a><a href="/archive/?tag=multi-agent" aria-label="View all posts with the multi-agent tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  multi-agent </a><a href="/archive/?tag=Multi-GPU" aria-label="View all posts with the Multi-GPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Multi-GPU </a><a href="/archive/?tag=nodejs" aria-label="View all posts with the nodejs tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  nodejs </a><a href="/archive/?tag=NVEmbeddingCache" aria-label="View all posts with the NVEmbeddingCache tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  NVEmbeddingCache </a><a href="/archive/?tag=NVIDIA" aria-label="View all posts with the NVIDIA tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  NVIDIA </a><a href="/archive/?tag=NVLink" aria-label="View all posts with the NVLink tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  NVLink </a><a href="/archive/?tag=openai" aria-label="View all posts with the openai tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  openai </a><a href="/archive/?tag=orchestration" aria-label="View all posts with the orchestration tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  orchestration </a><a href="/archive/?tag=pd-disaggregation" aria-label="View all posts with the pd-disaggregation tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  pd-disaggregation </a><a href="/archive/?tag=php" aria-label="View all posts with the php tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  php </a><a href="/archive/?tag=php-devel" aria-label="View all posts with the php-devel tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  php-devel </a><a href="/archive/?tag=PlantCV" aria-label="View all posts with the PlantCV tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  PlantCV </a><a href="/archive/?tag=Plugin" aria-label="View all posts with the Plugin tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Plugin </a><a href="/archive/?tag=projector" aria-label="View all posts with the projector tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  projector </a><a href="/archive/?tag=protobuf" aria-label="View all posts with the protobuf tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  protobuf </a><a href="/archive/?tag=PyTorch" aria-label="View all posts with the PyTorch tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  PyTorch </a><a href="/archive/?tag=queue" aria-label="View all posts with the queue tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  queue </a><a href="/archive/?tag=RAG" aria-label="View all posts with the RAG tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  RAG </a><a href="/archive/?tag=rag" aria-label="View all posts with the rag tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  rag </a><a href="/archive/?tag=ray" aria-label="View all posts with the ray tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  ray </a><a href="/archive/?tag=rdma" aria-label="View all posts with the rdma tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  rdma </a><a href="/archive/?tag=redis" aria-label="View all posts with the redis tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  redis </a><a href="/archive/?tag=Redis" aria-label="View all posts with the Redis tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Redis </a><a href="/archive/?tag=redis_plus_plus" aria-label="View all posts with the redis_plus_plus tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  redis_plus_plus </a><a href="/archive/?tag=RocksDB" aria-label="View all posts with the RocksDB tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  RocksDB </a><a href="/archive/?tag=sandbox" aria-label="View all posts with the sandbox tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  sandbox </a><a href="/archive/?tag=saved%20model" aria-label="View all posts with the saved model tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  saved model </a><a href="/archive/?tag=serving" aria-label="View all posts with the serving tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  serving </a><a href="/archive/?tag=spdlog" aria-label="View all posts with the spdlog tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  spdlog </a><a href="/archive/?tag=spin%20lock" aria-label="View all posts with the spin lock tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  spin lock </a><a href="/archive/?tag=strategy%20server" aria-label="View all posts with the strategy server tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  strategy server </a><a href="/archive/?tag=swiss-table" aria-label="View all posts with the swiss-table tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  swiss-table </a><a href="/archive/?tag=Table" aria-label="View all posts with the Table tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Table </a><a href="/archive/?tag=taskflow" aria-label="View all posts with the taskflow tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  taskflow </a><a href="/archive/?tag=tbb" aria-label="View all posts with the tbb tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  tbb </a><a href="/archive/?tag=temporal" aria-label="View all posts with the temporal tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  temporal </a><a href="/archive/?tag=tensorflow" aria-label="View all posts with the tensorflow tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  tensorflow </a><a href="/archive/?tag=tensorRT" aria-label="View all posts with the tensorRT tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  tensorRT </a><a href="/archive/?tag=tool-calling" aria-label="View all posts with the tool-calling tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  tool-calling </a><a href="/archive/?tag=transformer" aria-label="View all posts with the transformer tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  transformer </a><a href="/archive/?tag=triton" aria-label="View all posts with the triton tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  triton </a><a href="/archive/?tag=unite.vim" aria-label="View all posts with the unite.vim tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  unite.vim </a><a href="/archive/?tag=UVM" aria-label="View all posts with the UVM tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  UVM </a><a href="/archive/?tag=v8" aria-label="View all posts with the v8 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  v8 </a><a href="/archive/?tag=vibeladder" aria-label="View all posts with the vibeladder tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  vibeladder </a><a href="/archive/?tag=vim" aria-label="View all posts with the vim tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  vim </a><a href="/archive/?tag=vim%E6%8F%92%E4%BB%B6" aria-label="View all posts with the vim插件 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  vim插件 </a><a href="/archive/?tag=vim%E9%85%8D%E7%BD%AE" aria-label="View all posts with the vim配置 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  vim配置 </a><a href="/archive/?tag=yaf" aria-label="View all posts with the yaf tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  yaf </a><a href="/archive/?tag=YOLO" aria-label="View all posts with the YOLO tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  YOLO </a><a href="/archive/?tag=%E4%B8%8A%E4%B8%8B%E6%96%87%E5%88%87%E6%8D%A2" aria-label="View all posts with the 上下文切换 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  上下文切换 </a><a href="/archive/?tag=%E4%BB%A3%E7%90%86" aria-label="View all posts with the 代理 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  代理 </a><a href="/archive/?tag=%E4%BC%98%E5%8C%96" aria-label="View all posts with the 优化 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  优化 </a><a href="/archive/?tag=%E4%BD%9C%E7%89%A9%E8%A1%A8%E5%9E%8B" aria-label="View all posts with the 作物表型 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  作物表型 </a><a href="/archive/?tag=%E5%85%B3%E9%94%AE%E8%AF%8D%E7%94%9F%E6%88%90" aria-label="View all posts with the 关键词生成 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  关键词生成 </a><a href="/archive/?tag=%E5%86%9C%E5%AD%A6" aria-label="View all posts with the 农学 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  农学 </a><a href="/archive/?tag=%E5%8D%8F%E7%A8%8B" aria-label="View all posts with the 协程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  协程 </a><a href="/archive/?tag=%E5%8D%9A%E5%AE%A2" aria-label="View all posts with the 博客 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  博客 </a><a href="/archive/?tag=%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA" aria-label="View all posts with the 博客搭建 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  博客搭建 </a><a href="/archive/?tag=%E5%90%91%E9%87%8F%E5%8F%AC%E5%9B%9E" aria-label="View all posts with the 向量召回 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  向量召回 </a><a href="/archive/?tag=%E5%9B%A2%E9%98%9F%E9%83%A8%E7%BD%B2" aria-label="View all posts with the 团队部署 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  团队部署 </a><a href="/archive/?tag=%E5%9F%BA%E7%A1%80%E5%BA%93" aria-label="View all posts with the 基础库 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  基础库 </a><a href="/archive/?tag=%E5%A4%9AGPU" aria-label="View all posts with the 多GPU tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  多GPU </a><a href="/archive/?tag=%E5%A4%A7%E6%A8%A1%E5%9E%8B" aria-label="View all posts with the 大模型 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  大模型 </a><a href="/archive/?tag=%E5%B9%B6%E5%8F%91" aria-label="View all posts with the 并发 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  并发 </a><a href="/archive/?tag=%E5%B9%B6%E5%8F%91%E6%95%B0%E6%8D%AE%E7%BB%93%E6%9E%84" aria-label="View all posts with the 并发数据结构 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  并发数据结构 </a><a href="/archive/?tag=%E5%BC%82%E6%AD%A5%E7%BC%96%E7%A8%8B" aria-label="View all posts with the 异步编程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  异步编程 </a><a href="/archive/?tag=%E6%8E%A8%E7%90%86" aria-label="View all posts with the 推理 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  推理 </a><a href="/archive/?tag=%E6%8E%A8%E8%8D%90%E7%B3%BB%E7%BB%9F" aria-label="View all posts with the 推荐系统 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  推荐系统 </a><a href="/archive/?tag=%E6%99%BA%E6%85%A7%E5%86%9C%E4%B8%9A" aria-label="View all posts with the 智慧农业 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  智慧农业 </a><a href="/archive/?tag=%E6%A8%A1%E5%9E%8B" aria-label="View all posts with the 模型 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  模型 </a><a href="/archive/?tag=%E7%94%9F%E6%88%90%E5%BC%8F%E5%8F%AC%E5%9B%9E" aria-label="View all posts with the 生成式召回 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  生成式召回 </a><a href="/archive/?tag=%E7%94%A8%E6%88%B7%E6%80%81%E7%BA%BF%E7%A8%8B" aria-label="View all posts with the 用户态线程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  用户态线程 </a><a href="/archive/?tag=%E7%9F%A5%E8%AF%86%E5%BA%93" aria-label="View all posts with the 知识库 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  知识库 </a><a href="/archive/?tag=%E7%A7%81%E6%9C%89%E9%83%A8%E7%BD%B2" aria-label="View all posts with the 私有部署 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  私有部署 </a><a href="/archive/?tag=%E7%A7%91%E7%A0%94" aria-label="View all posts with the 科研 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  科研 </a><a href="/archive/?tag=%E7%BA%A4%E7%A8%8B" aria-label="View all posts with the 纤程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  纤程 </a><a href="/archive/?tag=%E7%BA%BF%E7%A8%8B%E6%B1%A0" aria-label="View all posts with the 线程池 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  线程池 </a><a href="/archive/?tag=%E7%BD%91%E7%BB%9C%E7%BC%96%E7%A8%8B" aria-label="View all posts with the 网络编程 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  网络编程 </a><a href="/archive/?tag=%E8%87%AA%E6%97%8B%E9%94%81" aria-label="View all posts with the 自旋锁 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  自旋锁 </a><a href="/archive/?tag=%E8%A7%A3%E7%A0%81%E7%AD%96%E7%95%A5" aria-label="View all posts with the 解码策略 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  解码策略 </a><a href="/archive/?tag=%E8%BF%9C%E7%A8%8B%E9%85%8D%E7%BD%AE" aria-label="View all posts with the 远程配置 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  远程配置 </a> </div>  </div> <div class="expand-btn px-4 -mb-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <button class="btn-plain rounded-lg w-full h-9" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <div class="text-[var(--primary)] flex items-center justify-center gap-2 -translate-x-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <svg width="1em" height="1em" viewBox="0 0 24 24" class="text-[1.75rem]" data-astro-cid-ucso7hve="true" data-icon="material-symbols:more-horiz">   <use href="#ai:material-symbols:more-horiz"></use>  </svg> 更多 </div> </button> </div> </widget-layout>   </div> </div> <main id="swup-container" class="transition-swup-fade col-span-2 lg:col-span-1 overflow-hidden"> <div id="content-wrapper" class="onload-animation"> <!-- the overflow-hidden here prevent long text break the layout--> <!-- make id different from windows.swup global property -->   <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative mb-4"> <div id="post-container" class="card-base z-10 px-6 md:px-9 pt-6 pb-4 relative w-full "> <!-- word count and reading time --> <div class="flex flex-row text-black/30 dark:text-white/30 gap-5 mb-3 transition onload-animation"> <div class="flex flex-row items-center"> <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"> <svg width="1em" height="1em" data-icon="material-symbols:notes-rounded">   <symbol id="ai:material-symbols:notes-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M4 18q-.425 0-.712-.288T3 17t.288-.712T4 16h10q.425 0 .713.288T15 17t-.288.713T14 18zm0-5q-.425 0-.712-.288T3 12t.288-.712T4 11h16q.425 0 .713.288T21 12t-.288.713T20 13zm0-5q-.425 0-.712-.288T3 7t.288-.712T4 6h16q.425 0 .713.288T21 7t-.288.713T20 8z"/></symbol><use href="#ai:material-symbols:notes-rounded"></use>  </svg> </div> <div class="text-sm">8560  字</div> </div> <div class="flex flex-row items-center"> <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"> <svg width="1em" height="1em" data-icon="material-symbols:schedule-outline-rounded">   <symbol id="ai:material-symbols:schedule-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M13 11.6V8q0-.425-.288-.712T12 7t-.712.288T11 8v3.975q0 .2.075.388t.225.337l3.3 3.3q.275.275.7.275T16 16t.275-.7t-.275-.7zM12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22m0-2q3.325 0 5.663-2.337T20 12t-2.337-5.663T12 4T6.337 6.338T4 12t2.338 5.663T12 20"/></symbol><use href="#ai:material-symbols:schedule-outline-rounded"></use>  </svg> </div> <div class="text-sm"> 43  分钟 </div> </div> </div> <!-- title --> <div class="relative onload-animation"> <div data-pagefind-body data-pagefind-weight="10" data-pagefind-meta="title" class="transition w-full block font-bold mb-3
+                    text-3xl md:text-[2.25rem]/[2.75rem]
+                    text-black/90 dark:text-white/90
+                    md:before:w-1 before:h-5 before:rounded-md before:bg-[var(--primary)]
+                    before:absolute before:top-[0.75rem] before:left-[-1.125rem]
+                "> Agent 应用面试：岗位画像、题型、系统设计与 7/14/30 天规划 </div> </div> <!-- metadata --> <div class="onload-animation"> <div class="flex flex-wrap text-neutral-500 dark:text-neutral-400 items-center gap-4 gap-x-4 gap-y-2 mb-5"> <!-- publish date --> <div class="flex items-center"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:calendar-today-outline-rounded">   <symbol id="ai:material-symbols:calendar-today-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M5 22q-.825 0-1.412-.587T3 20V6q0-.825.588-1.412T5 4h1V3q0-.425.288-.712T7 2t.713.288T8 3v1h8V3q0-.425.288-.712T17 2t.713.288T18 3v1h1q.825 0 1.413.588T21 6v14q0 .825-.587 1.413T19 22zm0-2h14V10H5zM5 8h14V6H5zm0 0V6z"/></symbol><use href="#ai:material-symbols:calendar-today-outline-rounded"></use>  </svg> </div> <span class="text-50 text-sm font-medium">2026-12-09</span> </div> <!-- update date -->  <!-- categories --> <div class="flex items-center"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:book-2-outline-rounded">   <symbol id="ai:material-symbols:book-2-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M6 15.325q.35-.175.725-.25T7.5 15H8V4h-.5q-.625 0-1.062.438T6 5.5zM10 15h8V4h-8zm-4 .325V4zM7.5 22q-1.45 0-2.475-1.025T4 18.5v-13q0-1.45 1.025-2.475T7.5 2H18q.825 0 1.413.587T20 4v12.525q0 .2-.162.363t-.588.362q-.35.175-.55.5t-.2.75t.2.763t.55.487t.55.413t.2.562v.25q0 .425-.288.725T19 22zm0-2h9.325q-.15-.35-.237-.712T16.5 18.5q0-.4.075-.775t.25-.725H7.5q-.65 0-1.075.438T6 18.5q0 .65.425 1.075T7.5 20"/></symbol><use href="#ai:material-symbols:book-2-outline-rounded"></use>  </svg> </div> <div class="flex flex-row flex-nowrap items-center"> <a href="/archive/?category=ai" aria-label="View all posts in the ai category" class="link-lg transition text-50 text-sm font-medium
+                            hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> ai </a> </div> </div> <!-- tags --> <div class="items-center flex"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:tag-rounded">   <symbol id="ai:material-symbols:tag-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="m9 16l-.825 3.275q-.075.325-.325.525t-.6.2q-.475 0-.775-.375T6.3 18.8L7 16H4.275q-.5 0-.8-.387T3.3 14.75q.075-.35.35-.55t.625-.2H7.5l1-4H5.775q-.5 0-.8-.387T4.8 8.75q.075-.35.35-.55t.625-.2H9l.825-3.275Q9.9 4.4 10.15 4.2t.6-.2q.475 0 .775.375t.175.825L11 8h4l.825-3.275q.075-.325.325-.525t.6-.2q.475 0 .775.375t.175.825L17 8h2.725q.5 0 .8.387t.175.863q-.075.35-.35.55t-.625.2H16.5l-1 4h2.725q.5 0 .8.388t.175.862q-.075.35-.35.55t-.625.2H15l-.825 3.275q-.075.325-.325.525t-.6.2q-.475 0-.775-.375T12.3 18.8L13 16zm.5-2h4l1-4h-4z"/></symbol><use href="#ai:material-symbols:tag-rounded"></use>  </svg> </div> <div class="flex flex-row flex-nowrap items-center"> <div class="hidden mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=agent" aria-label="View all posts with the agent tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> agent </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=interview" aria-label="View all posts with the interview tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> interview </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=llm" aria-label="View all posts with the llm tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> llm </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=tool-calling" aria-label="View all posts with the tool-calling tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> tool-calling </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=mcp" aria-label="View all posts with the mcp tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> mcp </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=multi-agent" aria-label="View all posts with the multi-agent tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> multi-agent </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=rag" aria-label="View all posts with the rag tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> rag </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=evaluation" aria-label="View all posts with the evaluation tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> evaluation </a>  </div> </div> </div> <div class="border-[var(--line-divider)] border-dashed border-b-[1px] mb-5"></div> </div> <!-- always show cover as long as it has one -->  <div data-pagefind-body class="prose dark:prose-invert prose-base !max-w-none custom-md mb-6 markdown-content onload-animation"> <!--<div class="prose dark:prose-invert max-w-none custom-md">--> <!--<div class="max-w-none custom-md">-->  <section><h1 id="结论先行">结论先行<a class="anchor" href="#结论先行"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><ol>
+<li><strong>Agent 应用岗考的是“在不确定的模型上做确定的工程”，不是考你会不会调某个框架。</strong> 面试官更关心你如何处理失败、控制成本、评估效果。</li>
+<li><strong>第一道分水岭是“什么时候不该用 Agent”。</strong> 能用一个固定 workflow 解决的问题，硬上 Agent 通常意味着更高的延迟、更贵的 token 和更难复现的 bug。</li>
+<li><strong>工具、记忆、编排、评估、安全是五条主线。</strong> 任何一道系统设计题，都可以用“需求 → 边界 → 架构 → 状态 → 工具 → 评估 → 失败恢复 → 成本”这套框架拆开。</li>
+<li><strong>评估是应用岗最容易被追问、也最容易露怯的部分。</strong> 只会说“效果不错”不够，要能给出任务成功率、轨迹评估和 Cost per Success。</li>
+<li><strong>资料要按岗位选。</strong> 算法向的题库补基础，Agent 向的题库补工程；中文仓库适合建索引，协议与框架细节回到官方文档。</li>
+</ol><blockquote>
+<p>本文是“AI 面试准备”系列的第二篇。基础算法部分见 <a href="/posts/ai/ai-interview-llm-algorithm/">大模型基础与算法面试</a>；更底层的 harness 工程见 <a href="/posts/ai/ai-interview-harness-engineering/">Harness 工程面试</a>；平台与比赛见 <a href="/posts/ai/ai-interview-practice-platforms/">三类 AI 做题平台调研</a>。</p>
+</blockquote></section>
+<section><h1 id="一岗位画像三种agent-岗不是一回事">一、岗位画像：三种“Agent 岗”不是一回事<a class="anchor" href="#一岗位画像三种agent-岗不是一回事"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="11-三张画像">1.1 三张画像<a class="anchor" href="#11-三张画像"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>招聘 JD 里都写“Agent”，实际工作差别很大：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>方向</th><th>典型工作</th><th>核心能力</th><th>面试重点</th></tr></thead><tbody><tr><td>Agent 应用开发</td><td>把 Agent 落到客服、办公、研发等业务</td><td>工具设计、编排、评估、成本</td><td>系统设计、失败处理、业务指标</td></tr><tr><td>Agent 算法</td><td>训练/微调模型做工具调用、规划、反思</td><td>RL、SFT、数据构造、评测</td><td>训练目标、数据、能力边界</td></tr><tr><td>Agent 平台</td><td>做框架、运行时、沙箱、可观测性</td><td>分布式、隔离、协议、SRE</td><td>架构、并发、权限、稳定性</td></tr></tbody></table><p>三者会有交叉，但准备重点不同。应用开发岗不会要求你推导 GRPO，但会追问“工具调用失败三次后你的系统怎么办”；平台岗不会要求你设计客服话术，但会追问“多租户下如何隔离执行环境”。</p></section><section><h2 id="12-应用开发岗的一天">1.2 应用开发岗的一天<a class="anchor" href="#12-应用开发岗的一天"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>一个典型的 Agent 应用开发工作，可能包括：</p><ul>
+<li>把业务 SOP 拆成可执行的工具和状态机；</li>
+<li>设计工具的 schema、错误码和权限；</li>
+<li>调 prompt、上下文和检索策略；</li>
+<li>建评估集，跑回归，定位是模型问题还是工程问题；</li>
+<li>看 trace，优化延迟和 token 成本；</li>
+<li>处理线上事故：死循环、越权、幻觉、上下文溢出。</li>
+</ul><p>这也是面试官提问的来源。<strong>你讲的项目越接近这条链路，越容易接住追问。</strong></p></section><section><h2 id="13-一个判断">1.3 一个判断<a class="anchor" href="#13-一个判断"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><blockquote>
+<p>我的判断：未来大多数“Agent 岗”会分化成“业务 Agent 工程”和“Agent Infra”两类，纯“会写 prompt 的 Agent 工程师”会越来越少，因为 prompt 正在被上下文工程、工具协议和评估体系吸收。</p>
+</blockquote><p>这意味着准备时不能只学框架 API，要理解框架背后的状态、循环、工具和评估。</p></section></section>
+<section><h1 id="二资料清单">二、资料清单<a class="anchor" href="#二资料清单"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="21-一张表">2.1 一张表<a class="anchor" href="#21-一张表"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>资料</th><th>语言</th><th>覆盖</th><th>适合谁</th><th>链接</th></tr></thead><tbody><tr><td><code>Zchary1106/agent-interview-hub</code></td><td>中文</td><td>300+ 题、15 类公司/岗位、6 道实操、16 周路线、35 篇通用文档；841 stars（2026-10-28 快照），最近更新约 2026-10</td><td>想要完整 Agent 题库和路线的人</td><td><a href="https://github.com/Zchary1106/agent-interview-hub">GitHub</a></td></tr><tr><td><code>Lau-Jonathan/LLM-Agent-Interview-Guide</code></td><td>中文</td><td>10 模块；据称由字节 11 场面经归纳出 Top20（GRPO vs PPO/DPO、Self-Attention、KV Cache、手写 MHA、LoRA/QLoRA、PPO、RAG、Agent memory、MCP vs Function Calling、FlashAttention）；约 1.0k stars</td><td>想同时补算法与 Agent 的人</td><td><a href="https://github.com/Lau-Jonathan/LLM-Agent-Interview-Guide">GitHub</a></td></tr><tr><td><code>bcefghj/ai-agent-interview-guide</code></td><td>中文</td><td>约 3.5k stars；结构化指南</td><td>想要体系化阅读的人</td><td><a href="https://github.com/bcefghj/ai-agent-interview-guide">GitHub</a></td></tr><tr><td><code>adongwanai/AgentGuide</code></td><td>中文</td><td>52 道 Agent 题、18 个 Agent 面试 playbook、23 个 2026 前沿专题</td><td>想要“题 + playbook + 前沿”的人</td><td><a href="https://github.com/adongwanai/AgentGuide">GitHub</a></td></tr><tr><td>阿里云《AI Agent 65 题》/《AI 面试八股文》</td><td>中文</td><td>MCP vs Function Call、Host/Client/Server、工具调用错误处理与指数退避</td><td>想补协议与工程细节的人</td><td><a href="https://developer.aliyun.com/article/1739618">文章</a></td></tr><tr><td>百度智能云《Agent 面试宝典》</td><td>中文</td><td>15 题 + 五大模块</td><td>想快速过一遍高频题的人</td><td><a href="https://cloud.baidu.com/article/5315952">文章</a></td></tr><tr><td><code>harrytted/ai-agent-interview-playbook</code> 的 GitHub 调研</td><td>中文</td><td>9 个仓库横向评测 + 质量提醒</td><td>想避免踩“题库注水”坑的人</td><td><a href="https://github.com/harrytted/ai-agent-interview-playbook/blob/main/research/github-survey.md">调研</a></td></tr></tbody></table></section><section><h2 id="22-使用建议">2.2 使用建议<a class="anchor" href="#22-使用建议"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><ul>
+<li><strong>先看横向评测，再选题库。</strong> <code>harrytted</code> 的调研价值不在于排名，而在于提醒你：题库数量、star 数和实际质量不总是正相关。</li>
+<li><strong>协议细节看官方文档。</strong> MCP 的 Host/Client/Server、生命周期、能力协商，应该以官方 spec 为准；二手文章容易简化。</li>
+<li><strong>框架对比不要停在“哪个好”。</strong> 面试官更想听“在你的场景下，为什么选它、付出了什么代价”。</li>
+<li><strong>算法题不能完全丢。</strong> 即使是应用岗，也可能被问 attention、KV Cache、RAG 基础；用第一篇的题型地图兜底。</li>
+</ul><blockquote class="admonition bdm-warning"><span class="bdm-title">WARNING</span><p><code>bcefghj/ai-agent-interview-guide</code> 的 MIT 许可证文本与 README 中的商业使用限制表述存在不一致（未核实其法律效力）。若要在公司内部或商业项目中使用，先自行核对许可证，必要时联系作者确认；本文不构成法律意见。</p></blockquote><blockquote class="admonition bdm-note"><span class="bdm-title">NOTE</span><p>上述 star 数、题目数、更新时间均为 2026-12-09 的快照，会变化。star 是社区热度的粗略信号，不代表内容质量或面试官认可。</p></blockquote></section></section>
+<section><h1 id="三高频题型">三、高频题型<a class="anchor" href="#三高频题型"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="31-agent-vs-workflow-vs-chatbot">3.1 Agent vs Workflow vs Chatbot<a class="anchor" href="#31-agent-vs-workflow-vs-chatbot"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么">考什么<a class="anchor" href="#考什么"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>能否区分“模型决定控制流”和“代码决定控制流”；</li>
+<li>能否判断一个需求该不该上 Agent。</li>
+</ul></section><section><h3 id="答题要点">答题要点<a class="anchor" href="#答题要点"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>形态</th><th>控制流</th><th>典型输出</th><th>适用场景</th></tr></thead><tbody><tr><td>Chatbot</td><td>模型生成回复，通常无副作用</td><td>文本</td><td>问答、陪伴、简单咨询</td></tr><tr><td>Workflow</td><td>代码/DAG 预定义步骤，LLM 是其中一环</td><td>结构化结果或动作</td><td>流程稳定、可枚举、强合规</td></tr><tr><td>Agent</td><td>模型在循环中决定下一步动作</td><td>动作序列 + 最终结果</td><td>步骤不确定、需要探索、工具多</td></tr></tbody></table><p><strong>什么时候不该用 Agent：</strong></p><ul>
+<li>任务可以拆成固定步骤，且步骤顺序稳定；</li>
+<li>对延迟、成本、确定性要求高；</li>
+<li>错误代价大，且难以自动验证；</li>
+<li>没有可靠的评估手段，无法判断 Agent 是否变好；</li>
+<li>工具权限难以收敛，安全边界不清。</li>
+</ul><p>一个常见回答是“Agent 更灵活”。但灵活的反面是不可预测。面试时先问业务约束，再谈形态选择。</p></section><section><h3 id="常见追问">常见追问<a class="anchor" href="#常见追问"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“Workflow 里能不能有 LLM 自主决策？”</strong> 可以，但要限定决策空间；一旦模型能自由选择下一步和工具，就更接近 Agent。</li>
+<li><strong>“Agent 一定要多轮吗？”</strong> 不一定。单轮内并行调用多个工具也可以算 agentic，但通常需要“观察—再决策”的循环。</li>
+<li><strong>“怎么向业务方解释 Agent 的不确定性？”</strong> 用可量化的指标：成功率、失败类型分布、人工兜底率、P95 延迟和单任务成本。</li>
+</ul></section></section><section><h2 id="32-reactplan-and-executereflexion">3.2 ReAct、Plan-and-Execute、Reflexion<a class="anchor" href="#32-reactplan-and-executereflexion"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么-1">考什么<a class="anchor" href="#考什么-1"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>三种范式的区别、适用场景和失败模式；</li>
+<li>是否知道它们可以组合。</li>
+</ul></section><section><h3 id="答题要点-1">答题要点<a class="anchor" href="#答题要点-1"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p><strong>ReAct。</strong> Reason + Act 交替：模型输出思考，选择一个动作，得到观察，再继续。优点是简单、适应性强；缺点是每一步都依赖模型判断，容易在长任务中漂移，token 开销随步数增长。</p><p><strong>Plan-and-Execute。</strong> 先制定计划，再逐步执行，必要时重规划。优点是全局视角、可并行、可检查；缺点是计划质量依赖模型，环境变化后需要重规划，计划本身可能过度自信。</p><p><strong>Reflexion。</strong> 失败后让模型用自然语言总结“为什么失败、下次怎么改”，把反思写入记忆，再重试。优点是无需训练、能利用失败信号；缺点是反思可能空泛，重试成本高，且可能强化错误归因。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>范式</th><th>控制流</th><th>优点</th><th>典型失败</th></tr></thead><tbody><tr><td>ReAct</td><td>边走边想</td><td>简单、适应环境</td><td>绕圈、短视</td></tr><tr><td>Plan-and-Execute</td><td>先计划后执行</td><td>全局、可并行</td><td>计划过时、重规划昂贵</td></tr><tr><td>Reflexion</td><td>失败后反思重试</td><td>利用失败经验</td><td>反思空洞、成本翻倍</td></tr></tbody></table><p><strong>组合方式（我的判断）：</strong> 外层用 Plan-and-Execute 管全局，内层用 ReAct 执行单步，失败后用 Reflexion 做局部修正。关键是给“重规划”和“重试”设预算，否则会无限循环。</p></section><section><h3 id="常见追问-1">常见追问<a class="anchor" href="#常见追问-1"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“ReAct 的 thought 一定要暴露吗？”</strong> 不一定。生产上可以只暴露动作和结果，thought 用于内部决策或调试；是否展示取决于产品和合规。</li>
+<li><strong>“Reflexion 和简单重试有什么区别？”</strong> 重试是原样再来，Reflexion 会把失败原因写入上下文；但如果反思质量差，反而会污染下一次尝试。</li>
+<li><strong>“Plan 能不能让用户确认？”</strong> 可以，尤其是高风险动作；这是 human-in-the-loop 的一种形式。</li>
+</ul></section></section><section><h2 id="33-memory-分层">3.3 Memory 分层<a class="anchor" href="#33-memory-分层"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么-2">考什么<a class="anchor" href="#考什么-2"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>短期、会话、长期记忆的边界；</li>
+<li>写入、检索、遗忘的机制；</li>
+<li>记忆冲突和隐私。</li>
+</ul></section><section><h3 id="答题要点-2">答题要点<a class="anchor" href="#答题要点-2"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>层级</th><th>存什么</th><th>存储</th><th>生命周期</th><th>典型问题</th></tr></thead><tbody><tr><td>短期</td><td>当前轮的工具结果、临时变量</td><td>上下文窗口</td><td>一次请求/一轮</td><td>溢出、污染</td></tr><tr><td>会话</td><td>对话摘要、任务状态、用户偏好</td><td>Redis/DB/checkpoint</td><td>一个会话</td><td>摘要失真、状态不一致</td></tr><tr><td>长期</td><td>用户画像、领域知识、历史经验</td><td>向量库/图数据库/文档</td><td>跨会话、长期</td><td>过期、冲突、隐私</td></tr></tbody></table><p><strong>写入。</strong> 不是所有信息都值得记。要有写入策略：显式用户指令、任务关键状态、可复用的偏好；避免把一次性工具输出写进长期记忆。</p><p><strong>检索。</strong> 常见是向量相似度 + 元数据过滤 + 时间衰减；也可以混合关键词。检索结果要有来源和时间，方便判断是否过期。</p><p><strong>遗忘。</strong> 至少三种机制：TTL 过期、重要性衰减、冲突覆盖。还要支持用户删除（隐私合规）和审计。</p></section><section><h3 id="常见追问-2">常见追问<a class="anchor" href="#常见追问-2"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“记忆越多越好吗？”</strong> 不是。无关记忆会挤占上下文、引入冲突；记忆系统的目标是“在需要时找到高信号信息”，不是“存所有东西”。</li>
+<li><strong>“怎么处理相互矛盾的记忆？”</strong> 用时间戳、来源可信度和显式覆盖规则；必要时让模型看到冲突并显式选择。</li>
+<li><strong>“长期记忆能不能直接塞进 system prompt？”</strong> 小规模可以，大规模会膨胀；更常见的是检索后注入。</li>
+</ul></section></section><section><h2 id="34-tool-calling">3.4 Tool Calling<a class="anchor" href="#34-tool-calling"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么-3">考什么<a class="anchor" href="#考什么-3"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>工具 schema 的设计能力；</li>
+<li>并行、超时、重试、幂等、权限；</li>
+<li>错误如何反馈给模型。</li>
+</ul></section><section><h3 id="答题要点-3">答题要点<a class="anchor" href="#答题要点-3"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p><strong>Schema 设计。</strong></p><ul>
+<li>名字用动词开头的短标识，避免歧义；</li>
+<li>描述写“做什么、什么时候用、什么时候不要用”；</li>
+<li>参数用 enum/format 约束，减少自由文本；</li>
+<li>给出示例和错误码；</li>
+<li>一个工具只做一件事，避免“万能工具”。</li>
+</ul><p><strong>并行。</strong> 无依赖的只读工具可以并行；有副作用的工具要串行或加锁。并行会放大限流和权限问题。</p><p><strong>超时与重试。</strong> 每个工具单独设超时；重试要区分可重试错误（429、5xx、超时）和不可重试错误（400、权限拒绝）。重试用指数退避 + 抖动，并设总预算。</p><p><strong>幂等。</strong> 写操作要带幂等键；重复调用不能重复扣款、重复发消息、重复建单。没有幂等保证时，不要自动重试有副作用的调用。</p><p><strong>权限。</strong> 最小权限、按用户授权、敏感操作二次确认、审计日志。工具能做什么，应该由系统约束，而不是靠 prompt 恳求模型。</p><p><strong>错误反馈。</strong> 把结构化错误返回给模型，让它有机会修正参数或换工具；但不要把堆栈、密钥、内部路径暴露给模型或用户。</p></section><section><h3 id="常见追问-3">常见追问<a class="anchor" href="#常见追问-3"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“工具调用失败要不要把错误原文给模型？”</strong> 给结构化、可操作的错误摘要，不给敏感细节；否则既无用又危险。</li>
+<li><strong>“并行调用怎么处理部分失败？”</strong> 定义聚合策略：全成功才继续、部分成功可用、失败重试或降级；不要默默丢掉失败结果。</li>
+<li><strong>“怎么防止模型调用不存在的工具？”</strong> schema 校验 + 运行时白名单 + 明确错误；不要假设模型一定遵守。</li>
+</ul></section></section><section><h2 id="35-function-calling-vs-mcp-vs-a2a">3.5 Function Calling vs MCP vs A2A<a class="anchor" href="#35-function-calling-vs-mcp-vs-a2a"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么-4">考什么<a class="anchor" href="#考什么-4"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>三个概念不在一个层次；</li>
+<li>MCP 的 Host/Client/Server 模型；</li>
+<li>何时需要协议，何时一个函数调用就够。</li>
+</ul></section><section><h3 id="答题要点-4">答题要点<a class="anchor" href="#答题要点-4"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p><strong>Function Calling。</strong> 模型在单次请求中输出结构化的函数名和参数，由宿主应用执行。它是一套“模型 → 应用”的调用约定，解决的是“模型如何表达要调用什么”。</p><p><strong>MCP（Model Context Protocol）。</strong> 一个开放协议，用标准方式把工具、资源、提示暴露给宿主应用。核心角色：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>角色</th><th>职责</th></tr></thead><tbody><tr><td>Host</td><td>宿主应用，管理会话、权限和多个客户端</td></tr><tr><td>Client</td><td>与某个 Server 保持一对一连接，转发请求</td></tr><tr><td>Server</td><td>暴露 tools / resources / prompts，执行实际操作</td></tr></tbody></table><p>MCP 的价值是<strong>解耦</strong>（我的判断）：工具提供方按协议实现一次，多个宿主可以复用；权限、能力协商、生命周期有统一约定。它不是“替代 function calling”，而是把工具接入标准化。</p><p><strong>A2A（Agent-to-Agent）。</strong> 面向 Agent 之间协作的协议，关注任务委派、能力发现、消息交换。它和 MCP 的层次不同：MCP 更偏“Agent 用工具”，A2A 更偏“Agent 找 Agent”。具体规范版本和生态仍在演进，细节以官方文档为准（未核实所有实现细节）。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>概念</th><th>解决什么</th><th>粒度</th><th>典型使用</th></tr></thead><tbody><tr><td>Function Calling</td><td>模型表达一次函数调用</td><td>单次调用</td><td>应用内工具</td></tr><tr><td>MCP</td><td>工具/资源的标准化接入</td><td>连接与能力</td><td>跨应用复用工具</td></tr><tr><td>A2A</td><td>Agent 之间的任务协作</td><td>任务/消息</td><td>多 Agent 系统</td></tr></tbody></table></section><section><h3 id="常见追问-4">常见追问<a class="anchor" href="#常见追问-4"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“有了 MCP 还需要 function calling 吗？”</strong> 需要。MCP 是工具接入层，模型仍然通过某种调用格式表达意图；两者可以叠加。</li>
+<li><strong>“MCP Server 能不能直接访问数据库？”</strong> 能，但不建议给过大权限；应该通过受控接口、只读账号、查询白名单来限制。</li>
+<li><strong>“A2A 和普通 HTTP 调用有什么区别？”</strong> 协议层定义了能力发现、任务状态和消息语义；如果只是两个内部服务调用，HTTP + 明确契约通常更简单。</li>
+</ul></section></section><section><h2 id="36-多-agent-编排">3.6 多 Agent 编排<a class="anchor" href="#36-多-agent-编排"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么-5">考什么<a class="anchor" href="#考什么-5"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>supervisor / swarm / handoff 的区别；</li>
+<li>多 Agent 的冲突、成本和错误传播；</li>
+<li>什么时候不该多 Agent。</li>
+</ul></section><section><h3 id="答题要点-5">答题要点<a class="anchor" href="#答题要点-5"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>模式</th><th>控制方式</th><th>优点</th><th>风险</th></tr></thead><tbody><tr><td>Supervisor</td><td>一个协调者分配任务、汇总结果</td><td>结构清晰、可控</td><td>协调者成为瓶颈和单点</td></tr><tr><td>Swarm</td><td>Agent 之间对等交接</td><td>灵活、局部自治</td><td>责任不清、容易绕圈</td></tr><tr><td>Handoff</td><td>按规则把会话/任务转给另一个 Agent</td><td>边界明确、易实现</td><td>交接信息丢失、重复劳动</td></tr></tbody></table><p><strong>常见冲突：</strong></p><ul>
+<li><strong>共享状态冲突</strong>：两个 Agent 同时改同一份文件/记录；</li>
+<li><strong>重复劳动</strong>：没有去重，两个 Agent 查同一件事；</li>
+<li><strong>错误传播</strong>：上游错误被下游当事实；</li>
+<li><strong>成本爆炸</strong>：每个 Agent 都带完整上下文，token 相乘；</li>
+<li><strong>责任不清</strong>：出了问题不知道是谁的决定。</li>
+</ul><p><strong>缓解手段：</strong> 明确 ownership、单一写入者、消息契约、共享黑板加版本号、全局预算、端到端 trace、人工审批 gate。</p></section><section><h3 id="常见追问-5">常见追问<a class="anchor" href="#常见追问-5"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“多 Agent 一定比单 Agent 好吗？”</strong> 不一定。任务可并行、角色差异明显、上下文需要隔离时才有收益；否则协调成本会吃掉收益。</li>
+<li><strong>“怎么防止 Agent 互相甩锅？”</strong> 每个任务有唯一负责人和完成标准；交接时传结构化状态，不传“你自己看”。</li>
+<li><strong>“supervisor 崩了怎么办？”</strong> 持久化任务状态，支持恢复；关键决策要有审计和重放能力。</li>
+</ul></section></section><section><h2 id="37-死循环上下文污染上下文满长任务漂移">3.7 死循环、上下文污染、上下文满、长任务漂移<a class="anchor" href="#37-死循环上下文污染上下文满长任务漂移"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么-6">考什么<a class="anchor" href="#考什么-6"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>是否真正处理过 Agent 的失败模式；</li>
+<li>有没有工程手段，而不是只会“再 prompt 一下”。</li>
+</ul></section><section><h3 id="答题要点-6">答题要点<a class="anchor" href="#答题要点-6"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>失败模式</th><th>表现</th><th>手段</th></tr></thead><tbody><tr><td>死循环</td><td>反复调用同一工具、重复同一计划</td><td>最大步数、循环检测、无进展检测、预算熔断</td></tr><tr><td>上下文污染</td><td>错误工具结果、注入内容、过期信息被当真</td><td>来源标注、隔离、摘要、可信度过滤</td></tr><tr><td>上下文满</td><td>工具输出过长、历史累积</td><td>截断、压缩、检索、子 Agent 隔离</td></tr><tr><td>长任务漂移</td><td>做着做着忘了目标</td><td>计划文件、进度记录、定期重锚定、检查点</td></tr></tbody></table><p><strong>死循环检测。</strong> 不只看步数，还要看“状态有没有变化”：同样的工具、同样的参数、同样的结果，连续出现就可以判定无进展。</p><p><strong>上下文污染。</strong> 给每条信息打来源（用户、工具、网页、模型），对不可信来源降权；工具输出先摘要再入上下文；不同任务用不同上下文。</p><p><strong>上下文满。</strong> 常见策略是 compaction（压缩历史）、tool result clearing（清掉旧工具结果）、JIT retrieval（需要时再取）、sub-agent（把子任务放到独立上下文）。</p><p><strong>长任务漂移。</strong> 把目标、约束、当前进度写到外部文件，每轮开始读一遍；阶段性做“重新规划”；用可验证的里程碑代替“感觉快做完了”。</p></section><section><h3 id="常见追问-6">常见追问<a class="anchor" href="#常见追问-6"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“最大步数设多少？”</strong> 没有通用值；按任务复杂度、单步成本和失败代价定，并配合无进展检测。</li>
+<li><strong>“压缩上下文会不会丢关键信息？”</strong> 会。所以要保留结构化状态和关键决策，压缩的主要是冗余对话和旧工具输出。</li>
+<li><strong>“怎么判断 Agent 在漂移？”</strong> 对比当前动作和原始目标、检查计划完成度、看是否反复回到已解决的问题。</li>
+</ul></section></section><section><h2 id="38-agentic-rag-vs-传统-rag">3.8 Agentic RAG vs 传统 RAG<a class="anchor" href="#38-agentic-rag-vs-传统-rag"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么-7">考什么<a class="anchor" href="#考什么-7"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>两者在控制流上的区别；</li>
+<li>何时值得增加 agentic 的复杂度。</li>
+</ul></section><section><h3 id="答题要点-7">答题要点<a class="anchor" href="#答题要点-7"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p><strong>传统 RAG。</strong> 一次检索 → 组装上下文 → 生成。控制流固定，延迟和成本可预测，适合问题清晰、知识库稳定的场景。</p><p><strong>Agentic RAG。</strong> 模型决定是否检索、检索什么、检索几次；可以拆解多跳问题、验证证据、调用不同数据源、在证据不足时继续查。控制流由模型驱动。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>维度</th><th>传统 RAG</th><th>Agentic RAG</th></tr></thead><tbody><tr><td>控制流</td><td>固定</td><td>模型决定</td></tr><tr><td>查询</td><td>一次（或固定改写）</td><td>多轮、可分解</td></tr><tr><td>延迟/成本</td><td>低、可预测</td><td>高、波动</td></tr><tr><td>适合</td><td>单跳、事实问答</td><td>多跳、研究、跨源</td></tr><tr><td>失败模式</td><td>召回错、上下文冲突</td><td>绕圈、过度检索、成本失控</td></tr></tbody></table><p><strong>我的判断：</strong> 大多数业务问题先用传统 RAG + 好的 rerank 和评估，只有在评估证明“需要多跳/多源”时才上 agentic。不要因为 Agent 火就增加控制流。</p></section><section><h3 id="常见追问-7">常见追问<a class="anchor" href="#常见追问-7"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“Agentic RAG 怎么控制成本？”</strong> 设检索次数上限、结果去重、缓存、按不确定性触发；只在低置信度时继续查。</li>
+<li><strong>“怎么评估多跳检索？”</strong> 拆成子问题，分别看召回和答案正确性；同时看端到端成功率和平均检索轮数。</li>
+<li><strong>“传统 RAG 能不能做查询改写？”</strong> 可以，固定的一次改写仍然算传统 RAG；关键看控制流是否由模型动态决定。</li>
+</ul></section></section><section><h2 id="39-评估任务成功率轨迹评估cost-per-success">3.9 评估：任务成功率、轨迹评估、Cost per Success<a class="anchor" href="#39-评估任务成功率轨迹评估cost-per-success"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么-8">考什么<a class="anchor" href="#考什么-8"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>能不能定义“好”；</li>
+<li>能不能定位是模型、工具还是编排的问题；</li>
+<li>能不能把成本和可靠性一起看。</li>
+</ul></section><section><h3 id="答题要点-8">答题要点<a class="anchor" href="#答题要点-8"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p><strong>任务成功率。</strong> 端到端指标：在评估集上，任务是否完成。要定义“完成”的判定标准：精确匹配、规则校验、人工评分、LLM judge。不同任务的难度要分层报告。</p><p><strong>轨迹评估。</strong> 不只看结果，还看过程：工具选得对不对、参数对不对、步骤是否冗余、有没有越权。轨迹评估能定位“结果对了但过程不可接受”的情况。</p><p><strong>Cost per Success。</strong></p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>Cost per Success</mtext><mo>=</mo><mfrac><mtext>总成本（token + 工具 + 人工）</mtext><mtext>成功任务数</mtext></mfrac></mrow><annotation encoding="application/x-tex">\text{Cost per Success} = \frac{\text{总成本（token + 工具 + 人工）}}{\text{成功任务数}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8778em;vertical-align:-0.1944em;"></span><span class="mord text"><span class="mord">Cost per Success</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.0574em;vertical-align:-0.686em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3714em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord text"><span class="mord cjk_fallback">成功任务数</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord text"><span class="mord cjk_fallback">总成本（</span><span class="mord">token + </span><span class="mord cjk_fallback">工具</span><span class="mord"> + </span><span class="mord cjk_fallback">人工）</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span><p>这个指标比“单次调用成本”更接近业务价值。一个便宜但成功率低的方案，Cost per Success 可能更高。</p><p><strong>补充指标：</strong> P50/P95 延迟、人工兜底率、失败类型分布、pass^k（连续 k 次成功）、单位任务工具调用次数。</p></section><section><h3 id="常见追问-8">常见追问<a class="anchor" href="#常见追问-8"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“LLM-as-judge 可靠吗？”</strong> 要校准。用人工标注集验证一致性，处理位置/冗长/自我增强偏差；关键决策不要只靠 judge。</li>
+<li><strong>“评估集怎么建？”</strong> 从真实流量采样，覆盖长尾和失败案例；定期更新，防止过拟合；保留留出集。</li>
+<li><strong>“结果对但轨迹错，算成功吗？”</strong> 看业务。高风险场景应判失败；低风险场景可以记录为“侥幸成功”，用于分析。</li>
+</ul></section></section><section><h2 id="310-安全prompt-injection工具越权沙箱审批-gate">3.10 安全：prompt injection、工具越权、沙箱、审批 gate<a class="anchor" href="#310-安全prompt-injection工具越权沙箱审批-gate"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么-9">考什么<a class="anchor" href="#考什么-9"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>是否把安全当系统问题，而不是 prompt 问题；</li>
+<li>是否理解间接注入和权限边界。</li>
+</ul></section><section><h3 id="答题要点-9">答题要点<a class="anchor" href="#答题要点-9"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p><strong>Prompt injection。</strong> 分直接（用户输入）和间接（网页、文档、工具返回）。间接注入更危险，因为内容看起来是“数据”，模型却可能当指令执行。</p><p><strong>防御原则：</strong></p><ul>
+<li><strong>不信任内容</strong>：检索到的文档、网页、工具输出都当作不可信数据；</li>
+<li><strong>权限在系统层</strong>：工具能访问什么，由代码和策略决定，不靠模型自觉；</li>
+<li><strong>最小权限</strong>：按用户、按任务、按时间授权；</li>
+<li><strong>沙箱</strong>：代码执行、文件访问、网络访问隔离；</li>
+<li><strong>审批 gate</strong>：高风险动作（转账、删除、发布、发邮件）需要人工确认；</li>
+<li><strong>输出过滤</strong>：防止密钥、PII、内部信息泄露；</li>
+<li><strong>审计</strong>：记录谁在什么时候让哪个工具做了什么。</li>
+</ul><p><strong>工具越权。</strong> 常见形式：模型构造参数绕过业务校验、调用未授权工具、把用户 A 的数据传给用户 B、通过工具读取本地文件。防御要在工具实现层做，不是在 prompt 里写“请不要”。</p></section><section><h3 id="常见追问-9">常见追问<a class="anchor" href="#常见追问-9"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“prompt injection 能根治吗？”</strong> 不能。只能降低影响面：隔离、最小权限、审批、检测。不要承诺“绝对不会”。</li>
+<li><strong>“沙箱用什么？”</strong> 常见有容器、microVM、gVisor、专用沙箱服务；选择看隔离强度、启动速度、成本。细节可参考 <a href="/posts/ai/ai-sandbox-runtime/">AI Infra 的沙箱运行时</a>。</li>
+<li><strong>“怎么防止工具返回内容里的注入？”</strong> 标注来源、限制指令优先级、对工具输出做结构化解析、必要时用另一个模型做内容审查。</li>
+</ul></section></section><section><h2 id="311-langchain-vs-langgraph可观测性">3.11 LangChain vs LangGraph；可观测性<a class="anchor" href="#311-langchain-vs-langgraph可观测性"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><section><h3 id="考什么-10">考什么<a class="anchor" href="#考什么-10"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li>是否理解框架的抽象层次；</li>
+<li>是否能说清可观测性在 Agent 里的作用。</li>
+</ul></section><section><h3 id="答题要点-10">答题要点<a class="anchor" href="#答题要点-10"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p><strong>LangChain。</strong> 提供模型、工具、检索、链式组合的抽象和大量集成；适合快速搭原型和标准化调用。抽象层多，出问题时需要理解框架内部。</p><p><strong>LangGraph。</strong> 以图/状态机组织流程，支持循环、分支、检查点、human-in-the-loop；更适合需要显式状态和恢复的 Agent。它不是 LangChain 的替代品，而是更底层的编排层。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>维度</th><th>LangChain</th><th>LangGraph</th></tr></thead><tbody><tr><td>抽象</td><td>链、工具、集成</td><td>图、节点、边、状态</td></tr><tr><td>控制流</td><td>以链式为主</td><td>任意图，支持循环</td></tr><tr><td>状态</td><td>较弱</td><td>显式、可持久化</td></tr><tr><td>适合</td><td>原型、标准流程</td><td>复杂 Agent、可恢复流程</td></tr></tbody></table><p><strong>可观测性。</strong> Agent 的调试不能只看最终输出，要看完整 trace：每次模型调用、工具调用、参数、结果、耗时、token、错误。LangSmith、Langfuse 都提供 tracing/eval 能力；选型看部署方式、数据合规和成本。</p></section><section><h3 id="常见追问-10">常见追问<a class="anchor" href="#常见追问-10"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><ul>
+<li><strong>“为什么不用自己写循环？”</strong> 可以，而且很多团队最终会收敛到自己的轻量循环；框架的价值在生态、可观测性和现成集成，不在“必须”。</li>
+<li><strong>“trace 里最该看什么？”</strong> 失败步骤、工具参数、上下文变化、token 分布、重试次数；先定位是模型决策错还是工具执行错。</li>
+<li><strong>“怎么避免框架锁定？”</strong> 把模型调用、工具、状态存储抽象成接口；框架只做编排，不侵入业务核心。</li>
+</ul></section></section></section>
+<section><h1 id="四系统设计题">四、系统设计题<a class="anchor" href="#四系统设计题"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="41-统一答题框架">4.1 统一答题框架<a class="anchor" href="#41-统一答题框架"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>不管题目是客服、代码还是研究助手，都按这八步走：</p><ol>
+<li><strong>需求</strong>：用户是谁、任务是什么、成功标准是什么；</li>
+<li><strong>边界</strong>：哪些能做、哪些不能做、哪些必须人工；</li>
+<li><strong>架构</strong>：单 Agent、Workflow 还是多 Agent；控制流在哪；</li>
+<li><strong>状态</strong>：短期/会话/长期记忆分别存什么、存哪里；</li>
+<li><strong>工具</strong>：需要哪些工具、schema、权限、幂等；</li>
+<li><strong>评估</strong>：离线评估集、线上指标、轨迹评估；</li>
+<li><strong>失败恢复</strong>：超时、重试、降级、人工兜底、断点恢复；</li>
+<li><strong>成本</strong>：token、工具、延迟、Cost per Success。</li>
+</ol><p>面试时先说框架，再展开；不要一上来就画一堆框。</p></section><section><h2 id="42-设计客服-agent">4.2 设计客服 Agent<a class="anchor" href="#42-设计客服-agent"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p><strong>需求。</strong> 回答售前售后问题、查订单、改地址、发起退款、转人工。</p><p><strong>边界。</strong> 退款、改地址涉及资金和隐私，需要身份验证和审批；不能承诺平台规则之外的东西；不确定时转人工。</p><p><strong>架构。</strong> 外层是 intent routing + workflow，常见问题走 RAG，订单操作走工具，复杂问题交给 ReAct Agent；高风险动作走审批 gate。</p><p><strong>状态。</strong> 会话内保存用户身份、订单上下文、已确认信息；长期保存偏好和历史工单，但要注意隐私和保留期限。</p><p><strong>工具。</strong> 查订单（只读）、查物流（只读）、改地址（写，需验证）、退款（写，需审批）、转人工（写）。所有写操作带幂等键和审计。</p><p><strong>评估。</strong> 任务成功率、首次解决率、转人工率、平均处理时长、错误承诺率、Cost per Success。</p><p><strong>失败恢复。</strong> 工具超时降级为“稍后回复”；重复调用幂等；模型不确定时转人工；上下文满时压缩历史。</p><p><strong>成本。</strong> 简单问题走小模型/RAG，复杂问题才走大模型 Agent；缓存常见问答。</p></section><section><h2 id="43-设计代码-agent">4.3 设计代码 Agent<a class="anchor" href="#43-设计代码-agent"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p><strong>需求。</strong> 在仓库中定位问题、修改代码、运行测试、提交 diff。</p><p><strong>边界。</strong> 不能直接 push 到主分支；不能读密钥；不能执行危险命令；大改动需要人工 review。</p><p><strong>架构。</strong> 计划 → 搜索/阅读 → 编辑 → 测试 → 修复循环；工具包括文件读写、搜索、shell、测试、git diff；沙箱隔离执行。</p><p><strong>状态。</strong> 任务目标、已改文件、测试结果、失败原因、进度；长任务要持久化，支持恢复。</p><p><strong>工具。</strong> 读文件、搜索、编辑、运行测试、git diff/commit（本地）、沙箱执行。写操作要限制在仓库目录，shell 要白名单/沙箱。</p><p><strong>评估。</strong> 测试通过率、diff 正确性、回归率、人工 review 通过率、平均修复轮数、Cost per Success。</p><p><strong>失败恢复。</strong> 测试失败进入修复循环，设最大轮数；无进展时换策略或求助；沙箱崩溃可重建；保留 diff 以便回滚。</p><p><strong>成本。</strong> 上下文只放相关文件；用检索/摘要代替全仓库；简单任务用小模型。</p></section><section><h2 id="44-设计多-agent-研究助手">4.4 设计多 Agent 研究助手<a class="anchor" href="#44-设计多-agent-研究助手"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p><strong>需求。</strong> 给定研究问题，检索多源资料，交叉验证，输出带引用的报告。</p><p><strong>边界。</strong> 不能编造引用；冲突信息要标注；付费/登录墙内容不绕过；结论要区分事实与推断。</p><p><strong>架构。</strong> Planner 拆解子问题；Searcher 并行检索；Reader 抽取证据；Writer 汇总；Critic 检查引用和逻辑；Supervisor 控制预算和终止。</p><p><strong>状态。</strong> 子问题列表、证据卡片（来源、时间、可信度）、冲突记录、报告草稿；共享黑板要版本化。</p><p><strong>工具。</strong> 搜索、网页抓取、文档解析、引用校验、计算；所有工具只读，抓取要限域和限速。</p><p><strong>评估。</strong> 引用准确率、覆盖度、事实一致性、人工评分、平均检索轮数、Cost per Success。</p><p><strong>失败恢复。</strong> 搜索失败重试/换源；证据不足时明确说明；Critic 发现问题回到 Writer；预算耗尽时输出“部分结论 + 未解决项”。</p><p><strong>成本。</strong> 并行检索有上限；证据去重；只把高信号内容给 Writer；Critic 只检查关键结论。</p><blockquote class="admonition bdm-tip"><span class="bdm-title">TIP</span><p>系统设计题的高分点通常不是“架构多复杂”，而是“边界清楚、失败有兜底、指标可验证”。先把这三点讲清楚，再展开细节。</p></blockquote></section></section>
+<section><h1 id="五项目复盘模板">五、项目复盘模板<a class="anchor" href="#五项目复盘模板"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><p>面试讲项目，建议按这七段组织，每段控制在 1–2 分钟：</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>段落</th><th>要回答的问题</th><th>常见失分</th></tr></thead><tbody><tr><td>背景</td><td>业务问题是什么、为什么现在做</td><td>上来就讲技术栈</td></tr><tr><td>目标</td><td>成功标准、约束（延迟/成本/合规）</td><td>目标模糊，无法衡量</td></tr><tr><td>架构</td><td>控制流、状态、工具、模型</td><td>画图但说不清为什么</td></tr><tr><td>关键取舍</td><td>为什么不用另一种方案</td><td>只讲优点，不讲代价</td></tr><tr><td>指标</td><td>上线前后对比、评估方法</td><td>只有“效果提升”，没有口径</td></tr><tr><td>踩坑</td><td>最难的失败、怎么定位、怎么修</td><td>说“没遇到什么问题”</td></tr><tr><td>如果重做</td><td>会改什么、为什么</td><td>没有反思</td></tr></tbody></table><section><h2 id="51-一个示例骨架">5.1 一个示例骨架<a class="anchor" href="#51-一个示例骨架"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><blockquote>
+<p>背景：客服工单里 60% 是重复问题，人工响应慢。目标：在不降低解决率的前提下，把首响降到 1 分钟内。架构：意图路由 + RAG + 订单工具 + 人工兜底。关键取舍：没有一开始就上多 Agent，因为问题大多是单跳，固定 workflow 更可控。指标：任务成功率从 72% 到 85%，转人工率 18%，Cost per Success 下降 30%。踩坑：工具超时导致重复退款，后来加了幂等键和审批 gate。如果重做：先建评估集，再调 prompt。</p>
+</blockquote><p>注意：以上数字只是示例，不是真实项目数据。面试时用你自己的口径，并说明评估方法。</p></section></section>
+<section><h1 id="六学习规划">六、学习规划<a class="anchor" href="#六学习规划"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="61-7-天冲刺">6.1 7 天冲刺<a class="anchor" href="#61-7-天冲刺"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>天</th><th>上午</th><th>下午/晚上</th><th>产出</th></tr></thead><tbody><tr><td>Day 1</td><td>Agent/Workflow/Chatbot 边界</td><td>复盘自己的项目</td><td>一页项目骨架</td></tr><tr><td>Day 2</td><td>ReAct / Plan-and-Execute / Reflexion</td><td>画三种控制流</td><td>对比表</td></tr><tr><td>Day 3</td><td>Memory 分层</td><td>设计一个记忆方案</td><td>状态表</td></tr><tr><td>Day 4</td><td>Tool calling（schema/重试/幂等/权限）</td><td>写一个工具 schema</td><td>可运行 demo</td></tr><tr><td>Day 5</td><td>MCP、Function Calling、A2A</td><td>读 MCP 官方文档</td><td>协议对比笔记</td></tr><tr><td>Day 6</td><td>多 Agent、失败模式、评估</td><td>设计客服 Agent</td><td>系统设计稿</td></tr><tr><td>Day 7</td><td>安全 + 模拟面试</td><td>项目复盘</td><td>3 分钟讲述稿</td></tr></tbody></table></section><section><h2 id="62-14-天系统准备">6.2 14 天系统准备<a class="anchor" href="#62-14-天系统准备"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>天</th><th>主题</th><th>产出</th></tr></thead><tbody><tr><td>Day 1–2</td><td>岗位画像 + 基础范式</td><td>范式对比 + 项目骨架</td></tr><tr><td>Day 3–4</td><td>Memory 与状态管理</td><td>一个带会话/长期记忆的 demo</td></tr><tr><td>Day 5–6</td><td>工具系统</td><td>schema + 超时/重试/幂等</td></tr><tr><td>Day 7</td><td>MCP / A2A</td><td>跑通一个 MCP server</td></tr><tr><td>Day 8–9</td><td>多 Agent 编排</td><td>supervisor demo + trace</td></tr><tr><td>Day 10</td><td>失败模式</td><td>死循环/污染/漂移的检测</td></tr><tr><td>Day 11–12</td><td>评估体系</td><td>评估集 + 指标脚本</td></tr><tr><td>Day 13</td><td>安全</td><td>注入/越权/审批演练</td></tr><tr><td>Day 14</td><td>系统设计 + 模拟</td><td>三题设计稿</td></tr></tbody></table></section><section><h2 id="63-30-天打底">6.3 30 天打底<a class="anchor" href="#63-30-天打底"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>周</th><th>重点</th><th>产出</th></tr></thead><tbody><tr><td>第 1 周</td><td>范式、状态、工具</td><td>一个可用的单 Agent</td></tr><tr><td>第 2 周</td><td>记忆、RAG、上下文</td><td>带长期记忆与检索的版本</td></tr><tr><td>第 3 周</td><td>多 Agent、评估、可观测性</td><td>trace + 评估报告</td></tr><tr><td>第 4 周</td><td>安全、成本、系统设计</td><td>完整设计文档 + 模拟面试</td></tr></tbody></table><blockquote class="admonition bdm-note"><span class="bdm-title">NOTE</span><p>计划是骨架，不是契约。如果你已经有项目，优先把项目复盘做深；如果没有，用一个可运行的小系统把“工具 + 状态 + 评估”串起来，比看十个框架文档更有用。</p></blockquote></section></section>
+<section><h1 id="七常见坑">七、常见坑<a class="anchor" href="#七常见坑"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="71-把-agent-当万能">7.1 把 Agent 当万能<a class="anchor" href="#71-把-agent-当万能"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>不是所有问题都需要 Agent。固定流程、强确定性、低延迟的场景，workflow 更合适。面试时主动说“这里不该用 Agent”，往往是加分项。</p></section><section><h2 id="72-只讲框架不讲失败">7.2 只讲框架，不讲失败<a class="anchor" href="#72-只讲框架不讲失败"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>“我用 LangGraph 搭了一个多 Agent”不是答案。要讲清楚：哪里失败过、怎么发现、怎么修、修完指标怎么变。</p></section><section><h2 id="73-忽视评估">7.3 忽视评估<a class="anchor" href="#73-忽视评估"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>没有评估集的 Agent 项目，无法证明有效。至少要能说出任务成功率、失败类型和成本口径。</p></section><section><h2 id="74-把上下文当无限">7.4 把上下文当无限<a class="anchor" href="#74-把上下文当无限"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>上下文窗口再大也有成本和注意力衰减。要讲压缩、检索、隔离和清理策略。</p></section><section><h2 id="75-工具设计随意">7.5 工具设计随意<a class="anchor" href="#75-工具设计随意"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>工具名模糊、参数自由文本、错误码缺失、权限过大，都会让 Agent 不稳定。工具是 Agent 的 API，要按 API 的标准设计。</p></section><section><h2 id="76-安全最后才想">7.6 安全最后才想<a class="anchor" href="#76-安全最后才想"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>prompt injection、工具越权、数据泄露不是“上线前加个过滤”能解决的。权限、沙箱、审批要在架构里。</p></section><section><h2 id="77-demo-思维">7.7 Demo 思维<a class="anchor" href="#77-demo-思维"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Demo 里一步成功，生产里一百步里错一步就失败。要讲可靠性、重试、幂等、恢复和人工兜底。</p></section><section><h2 id="78-不算成本">7.8 不算成本<a class="anchor" href="#78-不算成本"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>Agent 的 token 和工具调用会放大成本。面试时能说出 Cost per Success，说明你有生产视角。</p></section></section>
+<section><h1 id="八参考链接">八、参考链接<a class="anchor" href="#八参考链接"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h1><section><h2 id="题库与资料">题库与资料<a class="anchor" href="#题库与资料"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><ul>
+<li><a href="https://github.com/Zchary1106/agent-interview-hub">Zchary1106/agent-interview-hub</a>（社区整理）</li>
+<li><a href="https://github.com/Lau-Jonathan/LLM-Agent-Interview-Guide">Lau-Jonathan/LLM-Agent-Interview-Guide</a>（社区整理）</li>
+<li><a href="https://github.com/bcefghj/ai-agent-interview-guide">bcefghj/ai-agent-interview-guide</a>（社区整理；注意许可证表述不一致）</li>
+<li><a href="https://github.com/adongwanai/AgentGuide">adongwanai/AgentGuide</a>（社区整理）</li>
+<li><a href="https://developer.aliyun.com/article/1739618">阿里云《AI Agent 65 题》/《AI 面试八股文》</a></li>
+<li><a href="https://cloud.baidu.com/article/5315952">百度智能云《Agent 面试宝典》</a></li>
+<li><a href="https://github.com/harrytted/ai-agent-interview-playbook/blob/main/research/github-survey.md">harrytted/ai-agent-interview-playbook GitHub 调研</a></li>
+</ul></section><section><h2 id="协议与框架">协议与框架<a class="anchor" href="#协议与框架"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><ul>
+<li><a href="https://modelcontextprotocol.io/">Model Context Protocol 官方文档</a></li>
+<li><a href="https://langchain-ai.github.io/langgraph/">LangGraph 文档</a></li>
+<li><a href="https://www.langchain.com/langsmith">LangSmith</a></li>
+<li><a href="https://langfuse.com/">Langfuse</a></li>
+</ul></section><section><h2 id="系列文章">系列文章<a class="anchor" href="#系列文章"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><ul>
+<li><a href="/posts/ai/ai-interview-llm-algorithm/">大模型基础与算法面试：资料、题型与 7/14/30 天学习规划</a></li>
+<li><a href="/posts/ai/ai-interview-harness-engineering/">Harness 工程面试：资料、题型与学习规划</a></li>
+<li><a href="/posts/ai/ai-interview-practice-platforms/">三类 AI 做题平台调研</a></li>
+</ul></section></section>  </div> <script type="module">document.addEventListener("click",function(s){const t=s.target;if(t&&t.classList.contains("copy-btn")){const c=t.closest("pre")?.querySelector("code"),i=Array.from(c?.querySelectorAll(".code:not(summary *)")??[]).map(e=>e.textContent).map(e=>e===`
+`?"":e).join(`
+`);navigator.clipboard.writeText(i);const o=t.getAttribute("data-timeout-id");o&&clearTimeout(parseInt(o)),t.classList.add("success");const n=setTimeout(()=>{t.classList.remove("success")},1e3);t.setAttribute("data-timeout-id",n.toString())}});</script> <div class="relative transition overflow-hidden bg-[var(--license-block-bg)] py-5 px-6 mb-6 rounded-xl license-container onload-animation"> <div class="transition font-bold text-black/75 dark:text-white/75"> Agent 应用面试：岗位画像、题型、系统设计与 7/14/30 天规划 </div> <a href="https://phantom9999.github.io/posts/ai/ai-interview-agent-application/" class="link text-[var(--primary)]"> https://phantom9999.github.io/posts/ai/ai-interview-agent-application/ </a> <div class="flex gap-6 mt-2"> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">作者</div> <div class="transition text-black/75 dark:text-white/75 line-clamp-2">phantom9999</div> </div> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">发布于</div> <div class="transition text-black/75 dark:text-white/75 line-clamp-2">2026-12-09</div> </div> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">许可协议</div> <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" class="link text-[var(--primary)] line-clamp-2">CC BY-NC-SA 4.0</a> </div> </div> <svg width="0.97em" height="1em" class="transition text-[15rem] absolute pointer-events-none right-6 top-1/2 -translate-y-1/2 text-black/5 dark:text-white/5" data-icon="fa6-brands:creative-commons">   <symbol id="ai:fa6-brands:creative-commons" viewBox="0 0 496 512"><path fill="currentColor" d="m245.83 214.87l-33.22 17.28c-9.43-19.58-25.24-19.93-27.46-19.93c-22.13 0-33.22 14.61-33.22 43.84c0 23.57 9.21 43.84 33.22 43.84c14.47 0 24.65-7.09 30.57-21.26l30.55 15.5c-6.17 11.51-25.69 38.98-65.1 38.98c-22.6 0-73.96-10.32-73.96-77.05c0-58.69 43-77.06 72.63-77.06c30.72-.01 52.7 11.95 65.99 35.86m143.05 0l-32.78 17.28c-9.5-19.77-25.72-19.93-27.9-19.93c-22.14 0-33.22 14.61-33.22 43.84c0 23.55 9.23 43.84 33.22 43.84c14.45 0 24.65-7.09 30.54-21.26l31 15.5c-2.1 3.75-21.39 38.98-65.09 38.98c-22.69 0-73.96-9.87-73.96-77.05c0-58.67 42.97-77.06 72.63-77.06c30.71-.01 52.58 11.95 65.56 35.86M247.56 8.05C104.74 8.05 0 123.11 0 256.05c0 138.49 113.6 248 247.56 248c129.93 0 248.44-100.87 248.44-248c0-137.87-106.62-248-248.44-248m.87 450.81c-112.54 0-203.7-93.04-203.7-202.81c0-105.42 85.43-203.27 203.72-203.27c112.53 0 202.82 89.46 202.82 203.26c-.01 121.69-99.68 202.82-202.84 202.82"/></symbol><use href="#ai:fa6-brands:creative-commons"></use>  </svg> </div> </div> </div> <div class="flex flex-col md:flex-row justify-between mb-4 gap-4 overflow-hidden w-full"> <a href="#" class="w-full font-bold overflow-hidden active:scale-95 pointer-events-none">  </a> <a href="/posts/ai/ai-interview-practice-platforms/" class="w-full font-bold overflow-hidden active:scale-95"> <div class="btn-card rounded-2xl w-full h-[3.75rem] max-w-full px-4 flex items-center !justify-end gap-4"> <div class="overflow-hidden transition overflow-ellipsis whitespace-nowrap max-w-[calc(100%_-_3rem)] text-black/75 dark:text-white/75"> 三类 AI 做题平台调研：人机限时、Agent 竞技场与招聘测评 </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="text-[2rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg> </div> </a> </div>  <div class="footer col-span-2 onload-animation hidden lg:block"> <!--<div class="border-t border-[var(&#45;&#45;primary)] mx-16 border-dashed py-8 max-w-[var(&#45;&#45;page-width)] flex flex-col items-center justify-center px-6">--><div class="transition border-t border-black/10 dark:border-white/15 my-10 border-dashed mx-32"></div> <!--<div class="transition bg-[oklch(92%_0.01_var(&#45;&#45;hue))] dark:bg-black rounded-2xl py-8 mt-4 mb-8 flex flex-col items-center justify-center px-6">--> <div class="transition border-dashed border-[oklch(85%_0.01_var(--hue))] dark:border-white/15 rounded-2xl mb-12 flex flex-col items-center justify-center px-6"> <div class="transition text-50 text-sm text-center">
+&copy; <span id="copyright-year">2026</span> phantom9999. All Rights Reserved. /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/rss.xml">RSS</a> /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/sitemap-index.xml">Sitemap</a><br>
+Powered by
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://astro.build">Astro</a> &
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://github.com/saicaca/fuwari">Fuwari</a> </div> </div> </div> </div> </main> <div class="footer col-span-2 onload-animation block lg:hidden"> <!--<div class="border-t border-[var(&#45;&#45;primary)] mx-16 border-dashed py-8 max-w-[var(&#45;&#45;page-width)] flex flex-col items-center justify-center px-6">--><div class="transition border-t border-black/10 dark:border-white/15 my-10 border-dashed mx-32"></div> <!--<div class="transition bg-[oklch(92%_0.01_var(&#45;&#45;hue))] dark:bg-black rounded-2xl py-8 mt-4 mb-8 flex flex-col items-center justify-center px-6">--> <div class="transition border-dashed border-[oklch(85%_0.01_var(--hue))] dark:border-white/15 rounded-2xl mb-12 flex flex-col items-center justify-center px-6"> <div class="transition text-50 text-sm text-center">
+&copy; <span id="copyright-year">2026</span> phantom9999. All Rights Reserved. /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/rss.xml">RSS</a> /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/sitemap-index.xml">Sitemap</a><br>
+Powered by
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://astro.build">Astro</a> &
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://github.com/saicaca/fuwari">Fuwari</a> </div> </div> </div> </div> <!-- There can't be a filter on parent element, or it will break `fixed` --><div class="back-to-top-wrapper hidden lg:block" data-astro-cid-eymb5ayk> <div id="back-to-top-btn" class="back-to-top-btn hide flex items-center rounded-2xl overflow-hidden transition" onclick="backToTop()" data-astro-cid-eymb5ayk> <button aria-label="Back to Top" class="btn-card h-[3.75rem] w-[3.75rem]" data-astro-cid-eymb5ayk> <svg width="1em" height="1em" class="mx-auto" data-astro-cid-eymb5ayk="true" data-icon="material-symbols:keyboard-arrow-up-rounded">   <symbol id="ai:material-symbols:keyboard-arrow-up-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="m12 10.8l-3.9 3.9q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7l4.6-4.6q.3-.3.7-.3t.7.3l4.6 4.6q.275.275.275.7t-.275.7t-.7.275t-.7-.275z"/></symbol><use href="#ai:material-symbols:keyboard-arrow-up-rounded"></use>  </svg> </button> </div> </div>  <script>
+function backToTop() {
+    window.scroll({ top: 0, behavior: 'smooth' });
+}
+</script> </div> </div>  <div class="absolute w-full z-0 hidden 2xl:block"> <div class="relative max-w-[var(--page-width)] mx-auto"> <!-- TOC component --> <div id="toc-wrapper" class="hidden lg:block transition absolute top-0 -right-[var(--toc-width)] w-[var(--toc-width)] items-center"> <div id="toc-inner-wrapper" class="fixed top-14 w-[var(--toc-width)] h-[calc(100vh_-_20rem)] overflow-y-scroll overflow-x-hidden hide-scrollbar"> <div id="toc" class="w-full h-full transition-swup-fade "> <div class="h-8 w-full"></div> <table-of-contents class="group"><a href="#结论先行" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">1</div><div class="transition text-sm text-50">结论先行</div></a><a href="#一岗位画像三种agent-岗不是一回事" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">2</div><div class="transition text-sm text-50">一、岗位画像：三种“Agent 岗”不是一回事</div></a><a href="#11-三张画像" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">1.1 三张画像</div></a><a href="#12-应用开发岗的一天" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">1.2 应用开发岗的一天</div></a><a href="#13-一个判断" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">1.3 一个判断</div></a><a href="#二资料清单" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">3</div><div class="transition text-sm text-50">二、资料清单</div></a><a href="#21-一张表" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">2.1 一张表</div></a><a href="#22-使用建议" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">2.2 使用建议</div></a><a href="#三高频题型" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">4</div><div class="transition text-sm text-50">三、高频题型</div></a><a href="#31-agent-vs-workflow-vs-chatbot" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.1 Agent vs Workflow vs Chatbot</div></a><a href="#考什么" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#32-reactplan-and-executereflexion" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.2 ReAct、Plan-and-Execute、Reflexion</div></a><a href="#考什么-1" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点-1" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问-1" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#33-memory-分层" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.3 Memory 分层</div></a><a href="#考什么-2" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点-2" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问-2" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#34-tool-calling" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.4 Tool Calling</div></a><a href="#考什么-3" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点-3" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问-3" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#35-function-calling-vs-mcp-vs-a2a" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.5 Function Calling vs MCP vs A2A</div></a><a href="#考什么-4" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点-4" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问-4" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#36-多-agent-编排" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.6 多 Agent 编排</div></a><a href="#考什么-5" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点-5" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问-5" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#37-死循环上下文污染上下文满长任务漂移" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.7 死循环、上下文污染、上下文满、长任务漂移</div></a><a href="#考什么-6" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点-6" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问-6" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#38-agentic-rag-vs-传统-rag" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.8 Agentic RAG vs 传统 RAG</div></a><a href="#考什么-7" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点-7" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问-7" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#39-评估任务成功率轨迹评估cost-per-success" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.9 评估：任务成功率、轨迹评估、Cost per Success</div></a><a href="#考什么-8" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点-8" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问-8" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#310-安全prompt-injection工具越权沙箱审批-gate" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.10 安全：prompt injection、工具越权、沙箱、审批 gate</div></a><a href="#考什么-9" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点-9" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问-9" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#311-langchain-vs-langgraph可观测性" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">3.11 LangChain vs LangGraph；可观测性</div></a><a href="#考什么-10" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">考什么</div></a><a href="#答题要点-10" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">答题要点</div></a><a href="#常见追问-10" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-8"><div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div></div><div class="transition text-sm text-30">常见追问</div></a><a href="#四系统设计题" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">5</div><div class="transition text-sm text-50">四、系统设计题</div></a><a href="#41-统一答题框架" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.1 统一答题框架</div></a><a href="#42-设计客服-agent" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.2 设计客服 Agent</div></a><a href="#43-设计代码-agent" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.3 设计代码 Agent</div></a><a href="#44-设计多-agent-研究助手" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">4.4 设计多 Agent 研究助手</div></a><a href="#五项目复盘模板" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">6</div><div class="transition text-sm text-50">五、项目复盘模板</div></a><a href="#51-一个示例骨架" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">5.1 一个示例骨架</div></a><a href="#六学习规划" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">7</div><div class="transition text-sm text-50">六、学习规划</div></a><a href="#61-7-天冲刺" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">6.1 7 天冲刺</div></a><a href="#62-14-天系统准备" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">6.2 14 天系统准备</div></a><a href="#63-30-天打底" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">6.3 30 天打底</div></a><a href="#七常见坑" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">8</div><div class="transition text-sm text-50">七、常见坑</div></a><a href="#71-把-agent-当万能" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.1 把 Agent 当万能</div></a><a href="#72-只讲框架不讲失败" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.2 只讲框架，不讲失败</div></a><a href="#73-忽视评估" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.3 忽视评估</div></a><a href="#74-把上下文当无限" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.4 把上下文当无限</div></a><a href="#75-工具设计随意" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.5 工具设计随意</div></a><a href="#76-安全最后才想" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.6 安全最后才想</div></a><a href="#77-demo-思维" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.7 Demo 思维</div></a><a href="#78-不算成本" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">7.8 不算成本</div></a><a href="#八参考链接" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">9</div><div class="transition text-sm text-50">八、参考链接</div></a><a href="#题库与资料" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">题库与资料</div></a><a href="#协议与框架" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">协议与框架</div></a><a href="#系列文章" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">系列文章</div></a><div id="active-indicator" style="opacity: 0" class="-z-10 absolute bg-[var(--toc-btn-hover)] left-0 right-0 rounded-xl transition-all group-hover:bg-transparent border-2 border-[var(--toc-btn-hover)] group-hover:border-[var(--toc-btn-active)] border-dashed"></div></table-of-contents><script type="module">class l extends HTMLElement{tocEl=null;visibleClass="visible";observer;anchorNavTarget=null;headingIdxMap=new Map;headings=[];sections=[];tocEntries=[];active=[];activeIndicator=null;constructor(){super(),this.observer=new IntersectionObserver(this.markVisibleSection,{threshold:0})}markVisibleSection=t=>{t.forEach(e=>{const i=e.target.children[0]?.getAttribute("id"),s=i?this.headingIdxMap.get(i):void 0;s!=null&&(this.active[s]=e.isIntersecting),e.isIntersecting&&this.anchorNavTarget==e.target.firstChild&&(this.anchorNavTarget=null)}),this.active.includes(!0)||this.fallback(),this.update()};toggleActiveHeading=()=>{let t=this.active.length-1,e=this.active.length-1,i=-1;for(;t>=0&&!this.active[t];)this.tocEntries[t].classList.remove(this.visibleClass),t--;for(;t>=0&&this.active[t];)this.tocEntries[t].classList.add(this.visibleClass),e=Math.min(e,t),i=Math.max(i,t),t--;for(;t>=0;)this.tocEntries[t].classList.remove(this.visibleClass),t--;if(e>i)this.activeIndicator?.setAttribute("style","opacity: 0");else{let s=this.tocEl?.getBoundingClientRect().top||0,n=this.tocEl?.scrollTop||0,o=this.tocEntries[e].getBoundingClientRect().top-s+n,c=this.tocEntries[i].getBoundingClientRect().bottom-s+n;this.activeIndicator?.setAttribute("style",`top: ${o}px; height: ${c-o}px`)}};scrollToActiveHeading=()=>{if(this.anchorNavTarget||!this.tocEl)return;const t=document.querySelectorAll(`#toc .${this.visibleClass}`);if(!t.length)return;const e=t[0],i=t[t.length-1],s=this.tocEl.clientHeight;let n;i.getBoundingClientRect().bottom-e.getBoundingClientRect().top<.9*s?n=e.offsetTop-32:n=i.offsetTop-s*.8,this.tocEl.scrollTo({top:n,left:0,behavior:"smooth"})};update=()=>{requestAnimationFrame(()=>{this.toggleActiveHeading(),this.scrollToActiveHeading()})};fallback=()=>{if(this.sections.length)for(let t=0;t<this.sections.length;t++){let e=this.sections[t].getBoundingClientRect().top,i=this.sections[t].getBoundingClientRect().bottom;if(this.isInRange(e,0,window.innerHeight)||this.isInRange(i,0,window.innerHeight)||e<0&&i>window.innerHeight)this.markActiveHeading(t);else if(e>window.innerHeight)break}};markActiveHeading=t=>{this.active[t]=!0};handleAnchorClick=t=>{const e=t.composedPath().find(i=>i instanceof HTMLAnchorElement);if(e){const i=decodeURIComponent(e.hash?.substring(1)),s=this.headingIdxMap.get(i);s!==void 0?this.anchorNavTarget=this.headings[s]:this.anchorNavTarget=null}};isInRange(t,e,i){return e<t&&t<i}connectedCallback(){const t=document.querySelector(".prose");t?t.addEventListener("animationend",()=>{this.init()},{once:!0}):console.debug("Animation element not found")}init(){if(this.tocEl=document.getElementById("toc-inner-wrapper"),!!this.tocEl&&(this.tocEl.addEventListener("click",this.handleAnchorClick,{capture:!0}),this.activeIndicator=document.getElementById("active-indicator"),this.tocEntries=Array.from(document.querySelectorAll("#toc a[href^='#']")),this.tocEntries.length!==0)){this.sections=new Array(this.tocEntries.length),this.headings=new Array(this.tocEntries.length);for(let t=0;t<this.tocEntries.length;t++){const e=decodeURIComponent(this.tocEntries[t].hash?.substring(1)),i=document.getElementById(e),s=i?.parentElement;i instanceof HTMLElement&&s instanceof HTMLElement&&(this.headings[t]=i,this.sections[t]=s,this.headingIdxMap.set(e,t))}this.active=new Array(this.tocEntries.length).fill(!1),this.sections.forEach(t=>this.observer.observe(t)),this.fallback(),this.update()}}disconnectedCallback(){this.sections.forEach(t=>this.observer.unobserve(t)),this.observer.disconnect(),this.tocEl?.removeEventListener("click",this.handleAnchorClick)}}customElements.get("table-of-contents")||customElements.define("table-of-contents",l);</script> <div class="h-8 w-full"></div> </div> </div> </div> <!-- #toc needs to exist for Swup to work normally -->  </div> </div>  <script data-swup-ignore-script>
+(function () {
+	if (window.__live2dLoaded || document.getElementById("live2d-widget")) return;
+	window.__live2dLoaded = true;
+
+	var script = document.createElement("script");
+	script.src = "https://cdn.jsdelivr.net/npm/live2d-widget@3.1.4/lib/L2Dwidget.min.js";
+	script.async = true;
+	script.onload = function () {
+		if (window.L2Dwidget && !document.getElementById("live2d-widget")) {
+			window.L2Dwidget.init({
+				model: {
+					jsonPath: "https://cdn.jsdelivr.net/npm/live2d-widget-model-haruto@1.0.5/assets/haruto.model.json",
+				},
+				display: {
+					position: "right",
+					width: 150,
+					height: 300,
+				},
+				mobile: {
+					show: true,
+				},
+				react: {
+					opacity: 0.85,
+				},
+			});
+		}
+	};
+	document.body.appendChild(script);
+})();
+</script> <!-- increase the page height during page transition to prevent the scrolling animation from jumping --> <div id="page-height-extend" class="hidden h-[300vh]" data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"></div>  <script type="module" src="/_astro/Layout.astro_astro_type_script_index_0_lang.DAHrxWCB.js"></script> <script type="module" src="/_astro/Layout.astro_astro_type_script_index_1_lang.MU99O3qn.js"></script></body></html>
