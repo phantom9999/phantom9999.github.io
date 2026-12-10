@@ -1,4 +1,2275 @@
-<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>phantom9999的博客</title><description>phantom9999的个人博客</description><link>https://phantom9999.github.io/</link><language>zh_CN</language><item><title>智能体记忆的四层堆栈与 Dreaming：精读 Anthropic《The components of agent memory》</title><link>https://phantom9999.github.io/posts/ai/components-of-agent-memory/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/ai/components-of-agent-memory/</guid><description>从记忆笔记、CL-Bench 学习闭环、Pokémon 显著性实验，到 Dreaming 修正错误、构建 wiki、压缩注入层，系统拆解 Anthropic 的智能体记忆分层设计</description><pubDate>Wed, 09 Dec 2026 23:36:55 GMT</pubDate><content:encoded>&lt;h1&gt;结论先行&lt;/h1&gt;
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>phantom9999的博客</title><description>phantom9999的个人博客</description><link>https://phantom9999.github.io/</link><language>zh_CN</language><item><title>GitHub Spec Kit 详解：把 AI 编程变成可交付的规格流水线</title><link>https://phantom9999.github.io/posts/ai/github-spec-kit-spec-driven-development/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/ai/github-spec-kit-spec-driven-development/</guid><description>从 Constitution、Spec、Plan、Tasks 四层工件，到九步命令、质量门禁与扩展体系，系统讲清 GitHub 官方 Spec Kit 如何把 AI 编程从一次性生成变成可评审、可追溯的交付流程</description><pubDate>Thu, 10 Dec 2026 11:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;引言：GitHub 官方下场做 SDD&lt;/h1&gt;
+&lt;p&gt;2025 年，GitHub 开源了 &lt;strong&gt;Spec Kit&lt;/strong&gt;，一个面向 AI 编程助手的规格驱动开发（Spec-Driven Development，SDD）工具包。&lt;/p&gt;
+&lt;p&gt;它想解决的问题和 OpenSpec 类似：AI 写代码越来越快，但「写得快」不等于「写对了」。一段模糊的 prompt 可以生成能跑的代码，却很难保证：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;需求覆盖完整；&lt;/li&gt;
+&lt;li&gt;边界条件被考虑；&lt;/li&gt;
+&lt;li&gt;技术选型符合团队约束；&lt;/li&gt;
+&lt;li&gt;实现和验收标准一致；&lt;/li&gt;
+&lt;li&gt;三个月后还能解释为什么这么写。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Spec Kit 的答案是：&lt;strong&gt;把规格变成一等公民&lt;/strong&gt;。先用一份结构化的 &lt;code&gt;spec.md&lt;/code&gt; 描述「做什么」，再用 &lt;code&gt;plan.md&lt;/code&gt; 描述「怎么做」，用 &lt;code&gt;tasks.md&lt;/code&gt; 拆成可执行步骤，最后让 AI 按任务实现。&lt;/p&gt;
+&lt;p&gt;和 OpenSpec 的「轻量变更层」不同，Spec Kit 更像一条&lt;strong&gt;带质量门禁的流水线&lt;/strong&gt;：有项目宪法、澄清阶段、需求检查清单、一致性分析和收敛循环。它适合需要治理、审计和多人协作的团队。&lt;/p&gt;
+&lt;p&gt;本文基于 Spec Kit &lt;strong&gt;1.5.0&lt;/strong&gt;，系统拆解它的模型、工件、命令、模板、扩展体系和落地实践。&lt;/p&gt;
+&lt;p&gt;:::note
+Spec Kit 迭代很快，命令语法、集成数量和模板都可能变化。建议在项目中锁定版本，并以官方文档为准。
+:::&lt;/p&gt;
+&lt;h1&gt;一、Spec Kit 的定位&lt;/h1&gt;
+&lt;h2&gt;1.1 三个独立入口&lt;/h2&gt;
+&lt;p&gt;Spec Kit 不只做「新功能开发」。它把工作分成三个独立入口：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;入口&lt;/th&gt;
+&lt;th&gt;用途&lt;/th&gt;
+&lt;th&gt;安装方式&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;Spec-Driven Development&lt;/td&gt;
+&lt;td&gt;构建功能或应用&lt;/td&gt;
+&lt;td&gt;核心内置&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Bug Fixing&lt;/td&gt;
+&lt;td&gt;定位原因、做最小修复、记录验证&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;specify extension add bug&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Idea Assessment&lt;/td&gt;
+&lt;td&gt;判断一个想法是否值得投入&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;specify extension add assess&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;这三个入口不是强制阶段，而是三种不同的工作流。你可以只做 SDD，也可以在修 bug 时单独走 bug 流程。&lt;/p&gt;
+&lt;h2&gt;1.2 核心主张&lt;/h2&gt;
+&lt;p&gt;Spec Kit 的方法论可以概括为四句话：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;先定义结果和理由，再进入计划、任务和实现。&lt;/strong&gt;&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;项目宪法只写一次，每个功能重复功能级步骤。&lt;/strong&gt;&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;在 AI 助手的聊天里逐个运行技能，每步人工审阅后再继续。&lt;/strong&gt;&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;流程是可组合的&lt;/strong&gt;：扩展、预设、工作流、捆绑包和项目级覆盖都可以替换局部。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;它不要求你一次性重写整个开发流程，而是建议&lt;strong&gt;从满足需求的最小改动开始&lt;/strong&gt;。&lt;/p&gt;
+&lt;h2&gt;1.3 和「让 AI 直接写」的区别&lt;/h2&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;维度&lt;/th&gt;
+&lt;th&gt;Prompt 直出&lt;/th&gt;
+&lt;th&gt;Spec Kit&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;需求载体&lt;/td&gt;
+&lt;td&gt;聊天记录&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;spec.md&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;技术决策&lt;/td&gt;
+&lt;td&gt;模型临场发挥&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;plan.md&lt;/code&gt; + 宪法约束&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;工作拆分&lt;/td&gt;
+&lt;td&gt;模型自己决定&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;tasks.md&lt;/code&gt;，带依赖和并行标记&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;验收标准&lt;/td&gt;
+&lt;td&gt;事后看代码&lt;/td&gt;
+&lt;td&gt;事先写进 spec 的 Success Criteria&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;一致性&lt;/td&gt;
+&lt;td&gt;靠人肉检查&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;analyze&lt;/code&gt; 只读分析&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;遗漏处理&lt;/td&gt;
+&lt;td&gt;很难发现&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;converge&lt;/code&gt; 对比并补任务&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;关键差异不是「有没有文档」，而是&lt;strong&gt;文档之间有没有约束关系&lt;/strong&gt;。Spec Kit 的每个阶段都消费上一阶段的产物，并产出下一阶段可用的工件。&lt;/p&gt;
+&lt;h1&gt;二、组成：CLI、模板、命令与宪法&lt;/h1&gt;
+&lt;p&gt;Spec Kit 由四部分组成：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;specify CLI（Python）
+├── 初始化项目、安装集成
+├── 管理扩展 / 预设 / 工作流 / 捆绑包
+└── 检查环境与升级自身
+
+模板（Markdown）
+├── spec-template.md
+├── plan-template.md
+├── tasks-template.md
+├── checklist-template.md
+└── constitution-template.md
+
+命令 / 技能（Agent Skills）
+├── /speckit-specify
+├── /speckit-plan
+├── /speckit-tasks
+└── ...
+
+项目宪法
+└── .specify/memory/constitution.md
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;2.1 &lt;code&gt;specify&lt;/code&gt; CLI&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;specify&lt;/code&gt; 是一个 Python CLI，要求 &lt;strong&gt;Python 3.11+&lt;/strong&gt;，推荐用 &lt;code&gt;uv&lt;/code&gt; 安装。&lt;/p&gt;
+&lt;p&gt;它负责「项目外围」的事情：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;初始化目录和模板；&lt;/li&gt;
+&lt;li&gt;为不同的 AI 助手生成命令或技能文件；&lt;/li&gt;
+&lt;li&gt;安装扩展、预设、工作流；&lt;/li&gt;
+&lt;li&gt;检查环境、升级自身。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;它&lt;strong&gt;不负责&lt;/strong&gt;生成规格内容。真正的规格、计划、任务，都是在 AI 助手的聊天里由命令（技能）生成的。&lt;/p&gt;
+&lt;h2&gt;2.2 命令即技能&lt;/h2&gt;
+&lt;p&gt;Spec Kit 的命令不是 shell 命令，而是给 AI 助手读的提示模板。它们会被安装到对应工具的目录里，例如：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;GitHub Copilot：&lt;code&gt;.github/skills/&lt;/code&gt; 或 &lt;code&gt;.github/prompts/&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;Claude Code：&lt;code&gt;.claude/skills/&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;Cursor：&lt;code&gt;.cursor/commands/&lt;/code&gt; 或对应技能目录；&lt;/li&gt;
+&lt;li&gt;Codex：技能模式。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;这也是为什么同一套流程能在不同助手之间迁移：&lt;strong&gt;换的是执行器，不换的是工件和流程&lt;/strong&gt;。&lt;/p&gt;
+&lt;h2&gt;2.3 项目宪法&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;.specify/memory/constitution.md&lt;/code&gt; 是项目的「最高法」。它记录团队不可协商的原则，例如：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;测试先行；&lt;/li&gt;
+&lt;li&gt;公共 API 向后兼容；&lt;/li&gt;
+&lt;li&gt;所有数据库迁移必须有回滚方案；&lt;/li&gt;
+&lt;li&gt;日志必须结构化；&lt;/li&gt;
+&lt;li&gt;安全优先于便利。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;后续的 &lt;code&gt;plan.md&lt;/code&gt; 会做 &lt;strong&gt;Constitution Check&lt;/strong&gt;：如果技术方案违反宪法，必须在 &lt;code&gt;Complexity Tracking&lt;/code&gt; 中说明理由，否则计划不通过。&lt;/p&gt;
+&lt;h1&gt;三、安装与初始化&lt;/h1&gt;
+&lt;h2&gt;3.1 环境要求&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;Linux、macOS 或 Windows；&lt;/li&gt;
+&lt;li&gt;Python 3.11+；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;uv&lt;/code&gt; 或 &lt;code&gt;pipx&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;Git；&lt;/li&gt;
+&lt;li&gt;一个受支持的 AI 编程助手。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;3.2 安装&lt;/h2&gt;
+&lt;p&gt;用 &lt;code&gt;uv&lt;/code&gt; 安装（推荐）：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;uv tool install specify-cli
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;从指定版本安装：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@v1.5.0
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;验证：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;specify --help
+specify version
+specify check
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;specify check&lt;/code&gt; 会检查 Git 和所选 AI 工具是否可用。&lt;/p&gt;
+&lt;h2&gt;3.3 初始化项目&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;specify init my-project --integration copilot
+cd my-project
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;在当前目录初始化：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;specify init --here --integration claude
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;在已有项目里初始化：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;specify init --here --force --integration claude
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;常用参数：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;参数&lt;/th&gt;
+&lt;th&gt;作用&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--here&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;在当前目录初始化，而不是新建目录&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--force&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;允许在非空目录初始化；可能覆盖同名托管文件&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--integration &amp;lt;key&amp;gt;&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;选择 AI 助手集成，如 &lt;code&gt;copilot&lt;/code&gt;、&lt;code&gt;claude&lt;/code&gt;、&lt;code&gt;gemini&lt;/code&gt;、&lt;code&gt;codex&lt;/code&gt;、&lt;code&gt;cursor&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--integration-options=&quot;--skills&quot;&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;安装技能而不是斜杠命令（支持的工具有效）&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--ignore-agent-tools&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;跳过对助手 CLI 的检测&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--non-interactive&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;非交互模式，适合 CI 或自动化环境&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;:::warning
+&lt;code&gt;--force&lt;/code&gt; 只应在「已有可回滚的基线」上使用。它可能覆盖 Spec Kit 管理的同名文件，但不会删除你的业务代码。初始化后务必 &lt;code&gt;git diff&lt;/code&gt; 检查一遍。
+:::&lt;/p&gt;
+&lt;h2&gt;3.4 初始化做了什么&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;specify init&lt;/code&gt; 会：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;创建 &lt;code&gt;.specify/&lt;/code&gt; 目录，写入宪法模板、脚本和模板；&lt;/li&gt;
+&lt;li&gt;为选定的 AI 助手生成命令或技能文件；&lt;/li&gt;
+&lt;li&gt;创建 &lt;code&gt;specs/&lt;/code&gt; 目录；&lt;/li&gt;
+&lt;li&gt;可能生成一个根级 agent 文件（如 &lt;code&gt;CLAUDE.md&lt;/code&gt;）。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;它&lt;strong&gt;不会&lt;/strong&gt;：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;读取你的代码并自动推断规格；&lt;/li&gt;
+&lt;li&gt;重写业务代码；&lt;/li&gt;
+&lt;li&gt;自动创建 Git 分支（分支能力由 &lt;code&gt;git&lt;/code&gt; 扩展提供）。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;3.5 支持的助手&lt;/h2&gt;
+&lt;p&gt;Spec Kit 目前提供 40 多个集成，覆盖主流 CLI 和 IDE：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;GitHub Copilot / Copilot CLI；&lt;/li&gt;
+&lt;li&gt;Claude Code；&lt;/li&gt;
+&lt;li&gt;Gemini CLI；&lt;/li&gt;
+&lt;li&gt;Codex CLI；&lt;/li&gt;
+&lt;li&gt;Cursor；&lt;/li&gt;
+&lt;li&gt;Windsurf；&lt;/li&gt;
+&lt;li&gt;Kiro；&lt;/li&gt;
+&lt;li&gt;Cline；&lt;/li&gt;
+&lt;li&gt;Qwen Code；&lt;/li&gt;
+&lt;li&gt;OpenCode；&lt;/li&gt;
+&lt;li&gt;以及 &lt;code&gt;generic&lt;/code&gt; 和 &lt;code&gt;none&lt;/code&gt;。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;查看完整列表：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;specify integration list
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;3.6 命令调用语法&lt;/h2&gt;
+&lt;p&gt;不同助手的调用方式不同：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;助手&lt;/th&gt;
+&lt;th&gt;语法示例&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;默认（多数工具）&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit.specify&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;GitHub Copilot（技能模式）&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit-specify&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Codex / ZCode（技能模式）&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;$speckit-specify&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Kimi&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/skill:speckit-specify&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Copilot CLI&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/agents&lt;/code&gt; 或直接自然语言&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;本文示例统一用 Copilot 技能模式的 &lt;code&gt;/speckit-*&lt;/code&gt; 写法；如果你用 Claude Code，通常写成 &lt;code&gt;/speckit.specify&lt;/code&gt; 或对应的技能名，以初始化时生成的为准。&lt;/p&gt;
+&lt;h1&gt;四、目录结构&lt;/h1&gt;
+&lt;p&gt;初始化后，项目大致长这样：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;.
+├── .specify/
+│   ├── memory/
+│   │   └── constitution.md          # 项目宪法
+│   ├── scripts/
+│   │   ├── bash/
+│   │   │   ├── check-prerequisites.sh
+│   │   │   ├── common.sh
+│   │   │   ├── create-new-feature.sh
+│   │   │   ├── setup-plan.sh
+│   │   │   └── setup-tasks.sh
+│   │   └── powershell/
+│   ├── templates/
+│   │   ├── spec-template.md
+│   │   ├── plan-template.md
+│   │   ├── tasks-template.md
+│   │   ├── checklist-template.md
+│   │   └── constitution-template.md
+│   ├── extensions/                  # 安装扩展后出现
+│   ├── presets/                     # 安装预设后出现
+│   └── feature.json                 # 当前活跃功能
+├── specs/
+│   └── 001-add-rate-limiting/
+│       ├── spec.md
+│       ├── plan.md
+│       ├── tasks.md
+│       ├── research.md
+│       ├── data-model.md
+│       ├── quickstart.md
+│       ├── contracts/
+│       │   ├── api-spec.json
+│       │   └── signalr-spec.md
+│       └── checklists/
+│           └── requirements.md
+└── CLAUDE.md                        # 依集成而定
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;几个关键点：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;.specify/&lt;/code&gt; 是工具层&lt;/strong&gt;：宪法、模板、脚本、扩展配置。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;specs/&amp;lt;NNN-feature&amp;gt;/&lt;/code&gt; 是功能层&lt;/strong&gt;：每个功能一个编号目录，所有工件放一起。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;.specify/feature.json&lt;/code&gt; 记录当前活跃功能&lt;/strong&gt;。切换 Git 分支不会自动更新它；需要时可以用 &lt;code&gt;SPECIFY_FEATURE_DIRECTORY&lt;/code&gt; 环境变量覆盖。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;checklists/requirements.md&lt;/code&gt; 是内置的需求质量检查表&lt;/strong&gt;，由 &lt;code&gt;specify&lt;/code&gt; 和 &lt;code&gt;clarify&lt;/code&gt; 维护；自定义 checklist 归评审者所有。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h1&gt;五、九步工作流&lt;/h1&gt;
+&lt;p&gt;Spec Kit 的默认流程是：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;Constitution → Specify → Clarify → Plan → Checklist → Tasks → Analyze → Implement → Converge
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;其中 &lt;code&gt;clarify&lt;/code&gt;、&lt;code&gt;checklist&lt;/code&gt;、&lt;code&gt;analyze&lt;/code&gt; 是可选的，但强烈建议在复杂功能里使用。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+    C[&quot;constitution&amp;lt;br/&amp;gt;项目原则&quot;] --&amp;gt; S[&quot;specify&amp;lt;br/&amp;gt;做什么&quot;]
+    S --&amp;gt; CL[&quot;clarify&amp;lt;br/&amp;gt;消除歧义&quot;]
+    CL --&amp;gt; P[&quot;plan&amp;lt;br/&amp;gt;怎么做&quot;]
+    P --&amp;gt; CK[&quot;checklist&amp;lt;br/&amp;gt;需求质量&quot;]
+    CK --&amp;gt; T[&quot;tasks&amp;lt;br/&amp;gt;拆步骤&quot;]
+    T --&amp;gt; A[&quot;analyze&amp;lt;br/&amp;gt;一致性检查&quot;]
+    A --&amp;gt; I[&quot;implement&amp;lt;br/&amp;gt;实现&quot;]
+    I --&amp;gt; CV[&quot;converge&amp;lt;br/&amp;gt;查漏补缺&quot;]
+    CV --&amp;gt;|有缺口| I
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;5.1 各步骤的产物&lt;/h2&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;步骤&lt;/th&gt;
+&lt;th&gt;命令&lt;/th&gt;
+&lt;th&gt;产物&lt;/th&gt;
+&lt;th&gt;是否必需&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;项目原则&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit-constitution&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;.specify/memory/constitution.md&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;每项目一次&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;需求规格&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit-specify&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;spec.md&lt;/code&gt;、&lt;code&gt;checklists/requirements.md&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;是&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;澄清&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit-clarify&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;更新 &lt;code&gt;spec.md&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;可选&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;技术计划&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit-plan&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;plan.md&lt;/code&gt;、&lt;code&gt;research.md&lt;/code&gt;、&lt;code&gt;data-model.md&lt;/code&gt;、&lt;code&gt;contracts/&lt;/code&gt;、&lt;code&gt;quickstart.md&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;是&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;需求检查表&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit-checklist&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;checklists/&amp;lt;name&amp;gt;.md&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;可选&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;任务拆分&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit-tasks&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;tasks.md&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;是&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;一致性分析&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit-analyze&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;只读报告&lt;/td&gt;
+&lt;td&gt;可选&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;实现&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit-implement&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;代码变更&lt;/td&gt;
+&lt;td&gt;是&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;收敛&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/speckit-converge&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;追加任务或报告收敛&lt;/td&gt;
+&lt;td&gt;建议&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2&gt;5.2 短路径与完整路径&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;短路径&lt;/strong&gt;，适合小功能：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-specify
+/speckit-plan
+/speckit-tasks
+/speckit-implement
+/speckit-converge
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;strong&gt;完整路径&lt;/strong&gt;，适合复杂功能或高风险变更：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-constitution
+/speckit-specify
+/speckit-clarify
+/speckit-plan
+/speckit-checklist
+/speckit-tasks
+/speckit-analyze
+/speckit-implement
+/speckit-converge
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;:::tip
+无论长短路径，都建议&lt;strong&gt;一次只运行一个命令&lt;/strong&gt;，读完输出再继续。把所有命令串成一句话让 AI 自动跑，会退化成「一次性生成」，失去逐段审阅的意义。
+:::&lt;/p&gt;
+&lt;h2&gt;5.3 第一步：Constitution&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-constitution
+
+本项目遵循：
+- 严格 TDD，先写失败测试再实现
+- 公共 API 保持向后兼容
+- 所有数据库迁移必须有回滚脚本
+- 优先使用标准库，避免不必要的依赖
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;生成的项目宪法会包含：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;核心原则（通常 5 条左右）；&lt;/li&gt;
+&lt;li&gt;补充章节（如安全、性能、可观测性）；&lt;/li&gt;
+&lt;li&gt;治理规则（如何修订、谁批准）；&lt;/li&gt;
+&lt;li&gt;版本号和批准日期。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;宪法不是摆设。后续 &lt;code&gt;plan&lt;/code&gt; 会逐条检查，违反就要在 &lt;code&gt;Complexity Tracking&lt;/code&gt; 里解释。&lt;/p&gt;
+&lt;h2&gt;5.4 第二步：Specify&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-specify
+
+做一个任务管理应用 Taskify：
+- 用户可以创建项目和任务
+- 任务可以指派给成员
+- 支持看板视图，按状态分列
+- 任务可以评论
+- 首版支持 5 个用户、3 个示例项目，不做登录
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;specify&lt;/code&gt; 会：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;创建 &lt;code&gt;specs/001-taskify/spec.md&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;分配功能编号和目录；&lt;/li&gt;
+&lt;li&gt;更新 &lt;code&gt;.specify/feature.json&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;维护 &lt;code&gt;checklists/requirements.md&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;生成用户故事、功能需求、成功标准。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;注意：&lt;code&gt;specify&lt;/code&gt; 只写&lt;strong&gt;做什么和为什么&lt;/strong&gt;，不写技术栈。技术选型属于 &lt;code&gt;plan&lt;/code&gt;。&lt;/p&gt;
+&lt;h2&gt;5.5 第三步：Clarify&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-clarify
+
+重点澄清任务卡行为：状态变更、评论权限、谁可以被指派。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;clarify&lt;/code&gt; 最多问 5 个针对性问题，把答案直接写回 &lt;code&gt;spec.md&lt;/code&gt;。例如：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;任务状态是否允许任意跳转？&lt;/li&gt;
+&lt;li&gt;评论能否删除？谁能删？&lt;/li&gt;
+&lt;li&gt;被指派人是只能选项目成员，还是全公司？&lt;/li&gt;
+&lt;li&gt;看板列是否可自定义？&lt;/li&gt;
+&lt;li&gt;任务删除后，评论如何处理？&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;这一步的价值在于&lt;strong&gt;把「模型假设」变成「团队决策」&lt;/strong&gt;。很多返工不是因为代码写错，而是因为一开始就理解错了。&lt;/p&gt;
+&lt;h2&gt;5.6 第四步：Plan&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-plan
+
+使用 .NET Aspire + Postgres。
+前端用 Blazor Server，支持拖拽看板与实时更新。
+为项目、任务、通知提供 REST API。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;plan&lt;/code&gt; 会：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;读取 &lt;code&gt;spec.md&lt;/code&gt; 和 &lt;code&gt;constitution.md&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;生成 &lt;code&gt;plan.md&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;做 Phase 0 研究，产出 &lt;code&gt;research.md&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;做 Phase 1 设计，产出 &lt;code&gt;data-model.md&lt;/code&gt;、&lt;code&gt;contracts/&lt;/code&gt;、&lt;code&gt;quickstart.md&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;在计划里做 Constitution Check。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;&lt;code&gt;plan.md&lt;/code&gt; 不是「技术栈清单」，而是&lt;strong&gt;技术决策记录&lt;/strong&gt;：为什么选这个框架、数据怎么建模、接口契约是什么、有什么风险。&lt;/p&gt;
+&lt;h2&gt;5.7 第五步：Checklist&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-checklist
+
+重点检查看板交互和评论权限。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Spec Kit 把 checklist 定义为「&lt;strong&gt;需求的单元测试&lt;/strong&gt;」：它检查的不是代码，而是规格本身是否完整、清晰、可验证。&lt;/p&gt;
+&lt;p&gt;例如：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;- [ ] 每个用户故事都有独立的验收场景
+- [ ] 权限相关的需求覆盖了拒绝路径
+- [ ] 所有性能指标都有可测量的阈值
+- [ ] 没有使用「快速」「友好」这类不可验证的形容词
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;注意：自定义 checklist 由评审者维护，&lt;code&gt;implement&lt;/code&gt; 只读取勾选状态，不会替你勾。&lt;/p&gt;
+&lt;h2&gt;5.8 第六步：Tasks&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-tasks
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;tasks&lt;/code&gt; 会生成按依赖排序的 &lt;code&gt;tasks.md&lt;/code&gt;，典型结构：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;## Phase 1: Setup
+
+- [ ] T001 按计划创建项目结构
+- [ ] T002 初始化 .NET Aspire 与 Postgres 依赖
+- [ ] T003 [P] 配置代码格式化与静态检查
+
+## Phase 2: Foundational
+
+- [ ] T004 创建数据库 schema 与迁移
+- [ ] T005 [P] 实现认证与授权中间件
+- [ ] T006 [P] 配置 API 路由与错误处理
+
+## Phase 3: User Story 1 - 创建任务（P1，MVP）
+
+- [ ] T007 [P] [US1] 为创建任务编写契约测试
+- [ ] T008 [P] [US1] 为创建任务编写集成测试
+- [ ] T009 [US1] 实现 Task 实体与仓储
+- [ ] T010 [US1] 实现创建任务 API
+- [ ] T011 [US1] 接入看板列与状态校验
+
+## Phase 4: User Story 2 - 任务指派（P2）
+
+...
+
+## Final Phase: Polish
+
+- [ ] T0xx 更新文档
+- [ ] T0xx 运行 quickstart.md 验证
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;任务格式是：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;[ID] [P?] [Story?] 描述 - 文件路径
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;[P]&lt;/code&gt;：可并行，前提是不同文件、无依赖；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;[US1]&lt;/code&gt;：对应用户故事，便于追溯；&lt;/li&gt;
+&lt;li&gt;每个任务应写明具体文件路径。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;5.9 第七步：Analyze&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-analyze
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;analyze&lt;/code&gt; 是&lt;strong&gt;只读&lt;/strong&gt;的，不会修改任何文件。它检查：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;spec.md&lt;/code&gt; 的需求是否都被 &lt;code&gt;tasks.md&lt;/code&gt; 覆盖；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;plan.md&lt;/code&gt; 是否违反了宪法；&lt;/li&gt;
+&lt;li&gt;任务之间是否有循环依赖；&lt;/li&gt;
+&lt;li&gt;验收标准是否可测试；&lt;/li&gt;
+&lt;li&gt;是否存在孤立的用户故事。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;发现问题后，不要直接改分析报告，而是回到&lt;strong&gt;拥有该工件的步骤&lt;/strong&gt;修：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;需求问题 → &lt;code&gt;specify&lt;/code&gt; / &lt;code&gt;clarify&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;设计问题 → &lt;code&gt;plan&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;任务问题 → &lt;code&gt;tasks&lt;/code&gt; 重新生成。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;修完再跑一次 &lt;code&gt;analyze&lt;/code&gt;，直到干净。&lt;/p&gt;
+&lt;h2&gt;5.10 第八步：Implement&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-implement
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;implement&lt;/code&gt; 会按 &lt;code&gt;tasks.md&lt;/code&gt; 的顺序执行，遵守 &lt;code&gt;[P]&lt;/code&gt; 并行标记，并勾选完成的任务。&lt;/p&gt;
+&lt;p&gt;也可以分阶段实现：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-implement 只实现 Setup 和 Foundational 阶段，
+即项目脚手架、数据模型和基础 CRUD，先不要做用户故事。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;实现前它会检查 checklist 状态。如果有未勾选项，它会询问是否继续，但&lt;strong&gt;不会替你修改 checklist&lt;/strong&gt;。&lt;/p&gt;
+&lt;h2&gt;5.11 第九步：Converge&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-converge
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;converge&lt;/code&gt; 对比「实现结果」和「spec / plan / tasks」，输出分级发现：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;已满足；&lt;/li&gt;
+&lt;li&gt;部分满足；&lt;/li&gt;
+&lt;li&gt;未满足；&lt;/li&gt;
+&lt;li&gt;计划外实现。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;如果有缺口，它会在 &lt;code&gt;tasks.md&lt;/code&gt; 末尾追加「Convergence」任务。然后你再次运行 &lt;code&gt;implement&lt;/code&gt;，再运行 &lt;code&gt;converge&lt;/code&gt;，直到它输出 &lt;code&gt;Converged&lt;/code&gt;。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-implement
+/speckit-converge
+# 重复直到 Converged
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;这个循环是 Spec Kit 相比「一次性生成」最有价值的地方：它不是假设 AI 一次做对，而是&lt;strong&gt;显式承认会有遗漏，并提供一个收敛机制&lt;/strong&gt;。&lt;/p&gt;
+&lt;h1&gt;六、模板拆解&lt;/h1&gt;
+&lt;p&gt;Spec Kit 的模板决定了产物的质量下限。理解模板，才能写出 AI 容易执行的规格。&lt;/p&gt;
+&lt;h2&gt;6.1 Spec 模板&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;spec-template.md&lt;/code&gt; 的核心结构：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;# Feature Specification: [FEATURE NAME]
+
+**Feature Branch**: `[###-feature-name]`
+**Created**: [DATE]
+**Status**: Draft
+**Input**: User description: &quot;$ARGUMENTS&quot;
+
+## User Scenarios &amp;amp; Testing *(mandatory)*
+
+### User Story 1 - [Brief Title] (Priority: P1)
+
+[Describe the user journey in plain language]
+
+**Why this priority**: [Value and rationale]
+
+**Independent Test**: [How to test this story alone]
+
+**Acceptance Scenarios**:
+
+1. **Given** [initial state], **When** [action], **Then** [expected outcome]
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: System MUST [specific capability]
+- **FR-002**: Users MUST be able to [key interaction]
+
+### Key Entities *(include if data)*
+
+- **[Entity]**: [What it represents; key attributes without implementation detail]
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: [Measurable, technology-agnostic metric]
+- **SC-002**: [Measurable metric]
+
+## Assumptions
+
+- [Assumption about target users]
+- [Assumption about scope boundaries]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;几个设计要点：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;用户故事按优先级排列&lt;/strong&gt;，P1 是最高优先级，且必须能独立交付；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;每个故事有 Independent Test&lt;/strong&gt;，确保可以单独验证；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;功能需求用 &lt;code&gt;FR-###&lt;/code&gt; 编号&lt;/strong&gt;，方便任务追溯；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;成功标准用 &lt;code&gt;SC-###&lt;/code&gt; 编号&lt;/strong&gt;，且必须可测量；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;未决问题用 &lt;code&gt;[NEEDS CLARIFICATION: ...]&lt;/code&gt; 标记&lt;/strong&gt;，而不是让模型猜；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;不写技术栈&lt;/strong&gt;，技术选型属于 plan。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;6.2 Plan 模板&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;plan-template.md&lt;/code&gt; 的核心结构：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;# Implementation Plan: [FEATURE]
+
+## Summary
+
+[One paragraph combining the main requirement and technical approach.]
+
+## Technical Context
+
+- **Language/Version**:
+- **Primary Dependencies**:
+- **Storage**:
+- **Testing**:
+- **Target Platform**:
+- **Project Type**:
+- **Performance Goals**:
+- **Constraints**:
+- **Scale/Scope**:
+
+## Constitution Check
+
+GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.
+
+[Gate criteria from constitution.md]
+
+## Project Structure
+
+### Documentation (this feature)
+
+- plan.md
+- research.md
+- data-model.md
+- quickstart.md
+- contracts/
+- tasks.md（由 tasks 命令生成）
+
+### Source Code (repository root)
+
+[Choose one layout and delete the rest]
+
+## Complexity Tracking
+
+| Violation | Why Needed | Simpler Alternative Rejected Because |
+| --- | --- | --- |
+| ... | ... | ... |
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;两个关键机制：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;Constitution Check 是硬门禁&lt;/strong&gt;：Phase 0 前检查一次，Phase 1 设计后再检查一次。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Complexity Tracking 是例外登记簿&lt;/strong&gt;：违反宪法不是绝对禁止，但必须解释为什么，以及为什么不选更简单的方案。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2&gt;6.3 Tasks 模板&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;tasks-template.md&lt;/code&gt; 把任务分成固定阶段：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;阶段&lt;/th&gt;
+&lt;th&gt;目的&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;Phase 1: Setup&lt;/td&gt;
+&lt;td&gt;初始化项目结构和依赖&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Phase 2: Foundational&lt;/td&gt;
+&lt;td&gt;所有用户故事共享的基础设施&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Phase 3..N: User Story&lt;/td&gt;
+&lt;td&gt;每个用户故事一个阶段，按优先级排列&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Final Phase: Polish&lt;/td&gt;
+&lt;td&gt;文档、清理、性能、安全、quickstart 验证&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;任务标记：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;- [ ] T001 创建项目结构
+- [ ] T002 [P] 配置 lint 和格式化
+- [ ] T007 [P] [US1] 为创建任务编写契约测试
+- [ ] T009 [US1] 实现 Task 实体与仓储
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;规则：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;[P]&lt;/code&gt; 只能用于&lt;strong&gt;不同文件、无依赖&lt;/strong&gt;的任务；&lt;/li&gt;
+&lt;li&gt;每个任务写明&lt;strong&gt;具体文件路径&lt;/strong&gt;；&lt;/li&gt;
+&lt;li&gt;测试只在规格明确要求时生成；&lt;/li&gt;
+&lt;li&gt;用户故事之间应能独立完成和测试；&lt;/li&gt;
+&lt;li&gt;避免「优化代码」「完善功能」这类模糊任务。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;6.4 Constitution 模板&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;constitution-template.md&lt;/code&gt; 的结构：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;# [PROJECT_NAME] Constitution
+
+## Core Principles
+
+### I. [PRINCIPLE_NAME]
+[Description]
+
+### II. [PRINCIPLE_NAME]
+[Description]
+
+...
+
+## [SECTION_2_NAME]
+
+[SECTION_2_CONTENT]
+
+## [SECTION_3_NAME]
+
+[SECTION_3_CONTENT]
+
+## Governance
+
+[GOVERNANCE_RULES]
+
+**Version**: [X.Y.Z] | **Ratified**: [DATE] | **Last Amended**: [DATE]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;模板自带的示例原则包括：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Library-First&lt;/strong&gt;：功能先做成独立、可测试、有文档的库；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;CLI Interface&lt;/strong&gt;：库通过标准输入输出暴露能力，支持 JSON 和人类可读格式；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Test-First（NON-NEGOTIABLE）&lt;/strong&gt;：先写测试并评审，再实现；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Integration Testing&lt;/strong&gt;：覆盖契约、跨服务通信和共享 schema；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Observability, Versioning &amp;amp; Simplicity&lt;/strong&gt;：可调试的文本 I/O、结构化日志、语义化版本、YAGNI。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;宪法还定义治理规则：宪法高于其他实践；修订需要文档、批准和迁移计划；PR 要检查合规性；复杂度必须解释。&lt;/p&gt;
+&lt;p&gt;:::warning
+不要把宪法写成「理想主义口号」。如果团队实际上不做 TDD，就不要把 TDD 写成不可协商的原则。虚假的约束只会让 &lt;code&gt;plan&lt;/code&gt; 产生噪声，最终被所有人忽略。
+:::&lt;/p&gt;
+&lt;h1&gt;七、质量门禁：Spec Kit 真正的价值&lt;/h1&gt;
+&lt;p&gt;Spec Kit 和普通「让 AI 写文档」的区别，在于它把几个关键检查变成了流程的一部分。&lt;/p&gt;
+&lt;h2&gt;7.1 宪法门禁&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;plan&lt;/code&gt; 阶段会逐条对照宪法。例如宪法要求「所有数据库迁移必须有回滚脚本」，而计划里只写了 forward migration，那么：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;要么补回滚脚本；&lt;/li&gt;
+&lt;li&gt;要么在 &lt;code&gt;Complexity Tracking&lt;/code&gt; 里解释为什么这次可以例外。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;这让「团队规范」从 wiki 里的摆设，变成了计划阶段的实际约束。&lt;/p&gt;
+&lt;h2&gt;7.2 Clarify：把假设变成决策&lt;/h2&gt;
+&lt;p&gt;AI 最危险的行为不是写错代码，而是&lt;strong&gt;默默地做出假设&lt;/strong&gt;。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;clarify&lt;/code&gt; 强制把模糊点列出来，最多问 5 个问题，并把答案写回规格。例如：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;「任务可以指派给非项目成员吗？」&lt;/li&gt;
+&lt;li&gt;「删除项目时，任务和评论怎么处理？」&lt;/li&gt;
+&lt;li&gt;「看板列的顺序是否用户可配置？」&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;每个问题都对应一个可能返工的分支。提前问清楚，比事后改代码便宜得多。&lt;/p&gt;
+&lt;h2&gt;7.3 Checklist：需求的单元测试&lt;/h2&gt;
+&lt;p&gt;Spec Kit 的 checklist 不是「实现完成度清单」，而是「需求质量清单」。它检查：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;需求是否可测试；&lt;/li&gt;
+&lt;li&gt;边界条件是否覆盖；&lt;/li&gt;
+&lt;li&gt;术语是否一致；&lt;/li&gt;
+&lt;li&gt;是否有未决问题；&lt;/li&gt;
+&lt;li&gt;成功标准是否可测量。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;这个区分很重要：checklist 打勾不代表代码写完了，只代表&lt;strong&gt;需求本身够格进入实现&lt;/strong&gt;。&lt;/p&gt;
+&lt;h2&gt;7.4 Analyze：跨工件一致性&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;analyze&lt;/code&gt; 是只读的，它回答一个核心问题：&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;&lt;code&gt;tasks.md&lt;/code&gt; 里的任务，是否足以满足 &lt;code&gt;spec.md&lt;/code&gt; 里的每一条需求？&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;常见发现：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;某条 FR 没有对应任务；&lt;/li&gt;
+&lt;li&gt;某个任务没有对应的需求（计划外工作）；&lt;/li&gt;
+&lt;li&gt;用户故事之间的依赖导致无法独立交付；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;plan.md&lt;/code&gt; 的技术选择违反宪法；&lt;/li&gt;
+&lt;li&gt;验收场景无法被现有任务验证。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;因为它是只读的，所以可以安全地反复运行，不会弄脏工作区。&lt;/p&gt;
+&lt;h2&gt;7.5 Converge：承认不完美&lt;/h2&gt;
+&lt;p&gt;即使有前面的门禁，实现仍然可能漏掉细节。&lt;code&gt;converge&lt;/code&gt; 的做法不是「再生成一遍」，而是：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;对比实现与工件；&lt;/li&gt;
+&lt;li&gt;输出分级发现；&lt;/li&gt;
+&lt;li&gt;只把缺失部分追加为任务；&lt;/li&gt;
+&lt;li&gt;让人决定是否继续实现。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;这个设计避免了两个极端：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;无限重写：每次都从头生成，越改越乱；&lt;/li&gt;
+&lt;li&gt;假装完成：没有检查，直接宣布结束。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h1&gt;八、扩展体系&lt;/h1&gt;
+&lt;p&gt;Spec Kit 1.x 的一个重要方向是&lt;strong&gt;可组合&lt;/strong&gt;。核心流程只是默认值，团队可以替换局部。&lt;/p&gt;
+&lt;h2&gt;8.1 五类组件&lt;/h2&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;组件&lt;/th&gt;
+&lt;th&gt;作用&lt;/th&gt;
+&lt;th&gt;例子&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;Integration&lt;/td&gt;
+&lt;td&gt;连接或切换 AI 助手&lt;/td&gt;
+&lt;td&gt;Copilot、Claude、Codex&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Extension&lt;/td&gt;
+&lt;td&gt;增加命令、质量门、外部工具集成&lt;/td&gt;
+&lt;td&gt;Jira、代码评审、V-Model 追溯&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Preset&lt;/td&gt;
+&lt;td&gt;调整模板、术语、方法论&lt;/td&gt;
+&lt;td&gt;合规定制、组织标准、测试先行&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Workflow&lt;/td&gt;
+&lt;td&gt;自动化提示、命令、门禁、shell 任务&lt;/td&gt;
+&lt;td&gt;自定义交付流水线&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Bundle&lt;/td&gt;
+&lt;td&gt;打包一套角色/团队配置&lt;/td&gt;
+&lt;td&gt;产品经理、安全研究员、开发者&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2&gt;8.2 优先级&lt;/h2&gt;
+&lt;p&gt;多个组件提供同一个工件时，按以下顺序解析，&lt;strong&gt;第一个匹配的生效&lt;/strong&gt;：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;项目级覆盖（.specify/templates/overrides/）
+  &amp;gt; Preset（.specify/presets/templates/）
+    &amp;gt; Extension（.specify/extensions/templates/）
+      &amp;gt; 核心模板（.specify/templates/）
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;移除高优先级组件后，会自动回退到下一层。&lt;/p&gt;
+&lt;h2&gt;8.3 常用命令&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;# 查看已安装的集成
+specify integration list
+
+# 搜索并安装扩展
+specify extension search
+specify extension add git
+specify extension add bug
+
+# 搜索并安装预设
+specify preset search
+specify preset add &amp;lt;preset-name&amp;gt;
+
+# 工作流
+specify workflow list
+
+# 捆绑包
+specify bundle search
+specify bundle install &amp;lt;bundle-id&amp;gt;
+specify bundle list
+specify bundle update --all
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;8.4 Bug Fixing 扩展&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;specify extension add bug
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;然后在聊天里：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-bug-assess &quot;提交空密码会让登录表单崩溃&quot; slug=login-crash
+/speckit-bug-fix slug=login-crash
+/speckit-bug-test slug=login-crash
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;产物在 &lt;code&gt;.specify/bugs/login-crash/&lt;/code&gt;。最终结论是：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;verified&lt;/code&gt;：修复并验证通过；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;partial&lt;/code&gt;：部分修复；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;failed&lt;/code&gt;：未通过。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;只有 &lt;code&gt;verified&lt;/code&gt; 才算成功。这个流程不需要先走一遍 SDD 功能流程。&lt;/p&gt;
+&lt;h2&gt;8.5 Idea Assessment 扩展&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;specify extension add assess
+&lt;/code&gt;&lt;/pre&gt;
+&lt;pre&gt;&lt;code&gt;/speckit-assess-intake &quot;让用户离线工作，恢复网络后同步&quot; slug=offline-mode
+/speckit-assess-research slug=offline-mode
+/speckit-assess-define slug=offline-mode
+/speckit-assess-shape slug=offline-mode
+/speckit-assess-decide slug=offline-mode
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;产物在 &lt;code&gt;.specify/assessments/offline-mode/&lt;/code&gt;，最终结论是：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;go&lt;/code&gt;：值得投入；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;needs-clarification&lt;/code&gt;：信息不足；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;kill&lt;/code&gt;：不值得做。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;如果结论是 &lt;code&gt;go&lt;/code&gt;，可以把 &lt;code&gt;decision.md&lt;/code&gt; 里的交接摘要传给 &lt;code&gt;/speckit-specify&lt;/code&gt;，进入正式开发。&lt;/p&gt;
+&lt;h1&gt;九、在现有项目里落地&lt;/h1&gt;
+&lt;h2&gt;9.1 先建立可回滚基线&lt;/h2&gt;
+&lt;p&gt;不要一上来就在主分支上跑 &lt;code&gt;--force&lt;/code&gt;。推荐：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;git checkout -b adopt-spec-kit
+git add -A
+git commit -m &quot;chore: baseline before spec kit&quot;
+
+specify init --here --force --integration claude
+git diff
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;确认初始化只增加了 &lt;code&gt;.specify/&lt;/code&gt;、&lt;code&gt;specs/&lt;/code&gt; 和助手命令文件，没有碰业务代码。&lt;/p&gt;
+&lt;h2&gt;9.2 宪法要基于现实&lt;/h2&gt;
+&lt;p&gt;从现有仓库里找证据：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;README 里的架构说明；&lt;/li&gt;
+&lt;li&gt;ADR（架构决策记录）；&lt;/li&gt;
+&lt;li&gt;贡献指南；&lt;/li&gt;
+&lt;li&gt;CI 配置；&lt;/li&gt;
+&lt;li&gt;代码评审清单。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;例如：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;## Core Principles
+
+### I. Public API Compatibility
+Public APIs must remain backward compatible within a major version.
+Breaking changes require a deprecation cycle of at least one minor release.
+
+### II. Migration Safety
+Every database migration must include a tested rollback plan.
+
+### III. Test Discipline
+Changes must pass the repository&apos;s existing unit and integration suites.
+New behavior requires at least one automated test.
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;不要发明团队不执行的规则。&lt;/p&gt;
+&lt;h2&gt;9.3 第一个功能要小&lt;/h2&gt;
+&lt;p&gt;建议选一个边界清晰、可以独立评审的变更，例如：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;给现有订单页面加 CSV 导出。
+保留当前筛选和权限行为。
+只导出当前用户可见的行，不改变现有 JSON API 响应。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;不要一上来就做「给整个系统补规格」。Spec Kit 的 &lt;code&gt;spec.md&lt;/code&gt; 描述的是&lt;strong&gt;这次要改什么&lt;/strong&gt;，不是&lt;strong&gt;系统现在是什么&lt;/strong&gt;。存量代码是实现的上下文，不是必须逆向文档化的对象。&lt;/p&gt;
+&lt;h2&gt;9.4 规格老化&lt;/h2&gt;
+&lt;p&gt;功能交付后，&lt;code&gt;specs/001-xxx/&lt;/code&gt; 会留在仓库里。团队需要约定：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;保留哪些功能工件；&lt;/li&gt;
+&lt;li&gt;后续变更如何更新旧规格；&lt;/li&gt;
+&lt;li&gt;是否在完成后归档或删除功能目录；&lt;/li&gt;
+&lt;li&gt;是否维护一份「当前系统规格」作为长期事实来源。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Spec Kit 本身不强制规定这些。它提供 &lt;code&gt;persisting specs&lt;/code&gt; 和 &lt;code&gt;evolving specs&lt;/code&gt; 的指南，但最终策略要团队自己定。&lt;/p&gt;
+&lt;p&gt;一个常见做法：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;短期项目：保留所有功能目录，作为交付记录；&lt;/li&gt;
+&lt;li&gt;长期产品：维护一份「living spec」，功能目录只作为历史；&lt;/li&gt;
+&lt;li&gt;合规项目：全部保留，并定期审计。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;9.5 常见坑&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;坑一：把 &lt;code&gt;specify&lt;/code&gt; 当代码生成器。&lt;/strong&gt;
+&lt;code&gt;specify&lt;/code&gt; 只写需求和用户故事，不写技术方案。技术选型放 &lt;code&gt;plan&lt;/code&gt;。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑二：跳过 &lt;code&gt;clarify&lt;/code&gt;。&lt;/strong&gt;
+模型会自动补全假设，其中一些是错的。复杂功能一定要澄清。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑三：checklist 当成实现进度。&lt;/strong&gt;
+checklist 是需求质量检查，不是任务完成度。实现完成度看 &lt;code&gt;tasks.md&lt;/code&gt;。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑四：任务太粗。&lt;/strong&gt;
+「实现用户模块」不是任务，是一个项目。任务要小到可以独立完成和验证。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑五：忽略宪法。&lt;/strong&gt;
+如果 &lt;code&gt;plan&lt;/code&gt; 总是违反宪法，要么宪法不现实，要么团队根本不需要这条原则。两者都要处理，而不是忽略警告。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑六：&lt;code&gt;implement&lt;/code&gt; 后不跑 &lt;code&gt;converge&lt;/code&gt;。&lt;/strong&gt;
+AI 很可能漏掉一些需求。&lt;code&gt;converge&lt;/code&gt; 是发现遗漏的最后一道门。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑七：在终端里敲 &lt;code&gt;/speckit-*&lt;/code&gt;。&lt;/strong&gt;
+这些是 AI 助手里的技能/命令，不是 shell 命令。在终端里执行会报错。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑八：升级后不刷新项目。&lt;/strong&gt;
+Spec Kit 升级后，项目里的模板和命令可能还是旧版本。按官方升级指南重新初始化或更新。&lt;/p&gt;
+&lt;h1&gt;十、和 OpenSpec 对比&lt;/h1&gt;
+&lt;h2&gt;10.1 核心差异&lt;/h2&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;维度&lt;/th&gt;
+&lt;th&gt;Spec Kit&lt;/th&gt;
+&lt;th&gt;OpenSpec&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;出品方&lt;/td&gt;
+&lt;td&gt;GitHub&lt;/td&gt;
+&lt;td&gt;Fission AI&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;运行时&lt;/td&gt;
+&lt;td&gt;Python 3.11+&lt;/td&gt;
+&lt;td&gt;Node.js / 独立二进制&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;规格组织&lt;/td&gt;
+&lt;td&gt;每个功能一份完整规格&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;specs/&lt;/code&gt; 现状 + &lt;code&gt;changes/&lt;/code&gt; delta&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;项目原则&lt;/td&gt;
+&lt;td&gt;Constitution，强制检查&lt;/td&gt;
+&lt;td&gt;无独立宪法，原则写在 proposal/design&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;工作流&lt;/td&gt;
+&lt;td&gt;九步，质量门多&lt;/td&gt;
+&lt;td&gt;五步，轻量灵活&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;变更合并&lt;/td&gt;
+&lt;td&gt;功能级，规格随功能演进&lt;/td&gt;
+&lt;td&gt;归档时自动合并 delta 到主规格&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;门禁&lt;/td&gt;
+&lt;td&gt;clarify / checklist / analyze / converge&lt;/td&gt;
+&lt;td&gt;validate / verify，可选&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;多仓库&lt;/td&gt;
+&lt;td&gt;monorepo 指南、扩展&lt;/td&gt;
+&lt;td&gt;Stores / Worksets（beta）&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;适合&lt;/td&gt;
+&lt;td&gt;新系统、大功能、强治理&lt;/td&gt;
+&lt;td&gt;存量系统、持续小步变更&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2&gt;10.2 怎么选&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;选 Spec Kit，如果：&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;你们需要一套完整、可审计的交付流程；&lt;/li&gt;
+&lt;li&gt;功能较大，跨多个模块或团队；&lt;/li&gt;
+&lt;li&gt;有明确的工程规范，希望 AI 严格遵守；&lt;/li&gt;
+&lt;li&gt;你愿意接受更多工件和阶段门禁；&lt;/li&gt;
+&lt;li&gt;团队已经在用 GitHub 生态。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;选 OpenSpec，如果：&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;你们的主要工作是存量系统的持续演进；&lt;/li&gt;
+&lt;li&gt;希望以最小成本引入 SDD；&lt;/li&gt;
+&lt;li&gt;变更通常较小，但很频繁；&lt;/li&gt;
+&lt;li&gt;想要「现状规格 + 增量变更」的清晰模型；&lt;/li&gt;
+&lt;li&gt;团队对多写文档比较抵触。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;两者都想要？&lt;/strong&gt;
+可以组合，但不建议一开始就上两套。更现实的做法是：先用一个跑通 2 到 3 个真实变更，再根据痛点决定是否引入另一个。&lt;/p&gt;
+&lt;h2&gt;10.3 和 Kiro 的区别&lt;/h2&gt;
+&lt;p&gt;Kiro 是 AWS 的 AI IDE，内置了类似的需求→设计→任务流程，体验更一体化，但绑定 IDE 和模型。Spec Kit 和 OpenSpec 都是工具无关的：你可以继续用 Claude Code、Cursor、Copilot，只替换流程层。&lt;/p&gt;
+&lt;h1&gt;十一、最佳实践清单&lt;/h1&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;先写宪法，再写第一个功能。&lt;/strong&gt; 宪法是后续所有计划的约束源。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;一个功能一个目录。&lt;/strong&gt; 不要让 &lt;code&gt;specs/001-xxx/&lt;/code&gt; 变成大杂烩。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;每个用户故事必须能独立交付。&lt;/strong&gt; 否则拆分的意义不大。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;每个 FR 都要能追溯到任务。&lt;/strong&gt; 用 &lt;code&gt;analyze&lt;/code&gt; 检查。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;成功标准必须可测量。&lt;/strong&gt; 「用户体验更好」不是成功标准。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;未决问题显式标记。&lt;/strong&gt; 用 &lt;code&gt;[NEEDS CLARIFICATION: ...]&lt;/code&gt;，不要让模型猜。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;任务写到文件路径。&lt;/strong&gt; 「修改后端」太粗，「在 &lt;code&gt;src/api/tasks.ts&lt;/code&gt; 增加 POST 处理」才可执行。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;实现后必须收敛。&lt;/strong&gt; &lt;code&gt;implement&lt;/code&gt; → &lt;code&gt;converge&lt;/code&gt; 循环到 &lt;code&gt;Converged&lt;/code&gt;。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;把工件和代码一起评审。&lt;/strong&gt; PR 里同时看 spec、plan、tasks 和 diff。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;定期回顾流程。&lt;/strong&gt; 如果某个门禁总是被跳过，说明它不适合团队，应该调整而不是假装执行。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h1&gt;结语&lt;/h1&gt;
+&lt;p&gt;Spec Kit 的本质不是「让 AI 写更多文档」，而是&lt;strong&gt;把软件交付里那些原本靠人记忆和口头约定的东西，变成 AI 能读、人能审、工具能检查的工件&lt;/strong&gt;。&lt;/p&gt;
+&lt;p&gt;它用四层结构回答四个问题：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Constitution&lt;/strong&gt;：我们不可协商的原则是什么？&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Spec&lt;/strong&gt;：这次要做什么，怎样算完成？&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Plan&lt;/strong&gt;：技术上怎么做，为什么这么选？&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Tasks&lt;/strong&gt;：分几步做，每步改哪个文件？&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;然后用 &lt;code&gt;clarify&lt;/code&gt;、&lt;code&gt;checklist&lt;/code&gt;、&lt;code&gt;analyze&lt;/code&gt;、&lt;code&gt;converge&lt;/code&gt; 四道门，把这些答案从「看起来合理」推进到「可以交付」。&lt;/p&gt;
+&lt;p&gt;如果你正在用 GitHub Copilot、Claude Code 或 Cursor 做真实项目，却经常遇到「AI 写得太快，我来不及审」的问题，Spec Kit 值得用一个中等规模的功能试一次。重点不是记住九个命令，而是体会那条链路：&lt;strong&gt;先对齐意图，再让模型动手；先定义完成，再开始实现。&lt;/strong&gt;&lt;/p&gt;
+&lt;h1&gt;参考&lt;/h1&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/github/spec-kit&quot;&gt;Spec Kit GitHub 仓库&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.github.com/spec-kit/&quot;&gt;Spec Kit 官方文档&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.github.com/spec-kit/quickstart.html&quot;&gt;Spec Kit Quickstart&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.github.com/spec-kit/reference/agentic-sdd.html&quot;&gt;Spec Kit Agentic SDD Reference&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.blog/ai-and-ml/generative-ai/spec-driven-development-with-ai-get-started-with-a-new-open-source-toolkit/&quot;&gt;GitHub 博客：Spec-driven development with AI&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;/posts/ai/openspec-spec-driven-development/&quot;&gt;OpenSpec 详解：用「规格变更层」驯服 AI 编程&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>OpenSpec 详解：用「规格变更层」驯服 AI 编程</title><link>https://phantom9999.github.io/posts/ai/openspec-spec-driven-development/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/ai/openspec-spec-driven-development/</guid><description>从 specs/changes 心智模型、delta 规范、Skills 工作流，到 CLI、团队协作与多仓库实践，系统讲清 OpenSpec 2.x 如何把 AI 编程从聊天式碰运气变成可审阅的工程流程</description><pubDate>Thu, 10 Dec 2026 09:30:00 GMT</pubDate><content:encoded>&lt;h1&gt;引言：AI 写得越快，返工越贵&lt;/h1&gt;
+&lt;p&gt;让 AI 写一个 Demo，通常很顺利：一句话描述，几秒钟生成几百行代码，跑起来像模像样。&lt;/p&gt;
+&lt;p&gt;但把同一个 AI 放进真实项目，故事往往变成另一副样子：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;需求只存在于聊天记录里，上下文一压缩就失真；&lt;/li&gt;
+&lt;li&gt;AI 改对了 A 功能，顺手把 B 功能的边界条件弄坏了；&lt;/li&gt;
+&lt;li&gt;实现到一半发现方向不对，但已经生成了两千行代码；&lt;/li&gt;
+&lt;li&gt;同一个需求换个人再问一遍，得到一套完全不同的实现；&lt;/li&gt;
+&lt;li&gt;三个月后回看，没人说得清某个行为为什么是这样。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;问题不在于模型不够聪明，而在于&lt;strong&gt;意图没有被固化成可审阅、可版本化、可验证的工件&lt;/strong&gt;。人机协作的接口是一段临时拼凑的 prompt，而不是一份双方都认可的契约。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Spec-Driven Development（SDD，规格驱动开发）&lt;/strong&gt; 试图解决的就是这个问题：先把「要做什么、为什么做、怎样算完成」写成规格，再让 AI 在规格约束下做计划、拆任务、写代码。&lt;/p&gt;
+&lt;p&gt;本文的主角 &lt;strong&gt;OpenSpec&lt;/strong&gt;，是这条路线里最轻量、也最适合存量项目的一个工具。它由 Fission AI 开源（MIT 协议），本文写作时版本为 2.3.0，支持 30 多个 AI 编程助手。&lt;/p&gt;
+&lt;p&gt;:::note
+这类工具迭代很快，命令名、参数和技能集都可能变化。本文以 OpenSpec 2.x 为准；实际使用时建议锁定版本，并以官方文档为准。
+:::&lt;/p&gt;
+&lt;h1&gt;一、SDD 到底解决什么问题&lt;/h1&gt;
+&lt;h2&gt;1.1 三个断层&lt;/h2&gt;
+&lt;p&gt;传统 AI 编程的流程是：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;人的想法 → 一段 prompt → 代码
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;这条链路有三个断层。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;第一，意图到代码的断层。&lt;/strong&gt; Prompt 是线性的、口语化的，而软件需求是网状的：有主流程、异常流、权限、兼容性、性能约束。一段 prompt 很难同时表达这些，模型只能猜。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;第二，代码到文档的断层。&lt;/strong&gt; 代码写完后，文档通常没人补。即使补了，下一次改动也不会同步更新，很快变成过期信息。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;第三，变更到历史的断层。&lt;/strong&gt; Git 能告诉你「哪一行改了」，但很难告诉你「为什么改、当时承诺的行为是什么、哪些需求被替换了」。&lt;/p&gt;
+&lt;p&gt;SDD 的做法不是让 AI 少写代码，而是&lt;strong&gt;在代码之前插入一层规格&lt;/strong&gt;：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;人的想法 → 规格（what/why）→ 计划（how）→ 任务（steps）→ 代码
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;规格成为人和 AI 之间的契约，也是后续实现、评审、测试和归档的共同参照。&lt;/p&gt;
+&lt;h2&gt;1.2 规格不是文档，是行为契约&lt;/h2&gt;
+&lt;p&gt;很多人一听「写规格」就想到几十页 Word 文档，进而觉得这是瀑布模型回潮。不是。&lt;/p&gt;
+&lt;p&gt;一份好的 SDD 规格应该满足：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;描述可观测行为&lt;/strong&gt;，而不是内部实现；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;每条需求都能被测试&lt;/strong&gt;，有明确的输入、动作和预期结果；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;足够短&lt;/strong&gt;，短到人愿意在写代码前读完；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;可增量修改&lt;/strong&gt;，而不是一次性写死。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;换句话说，规格是「这个系统对外承诺什么」，不是「这个系统内部怎么实现」。后者属于设计文档和代码。&lt;/p&gt;
+&lt;h2&gt;1.3 SDD 不是瀑布&lt;/h2&gt;
+&lt;p&gt;瀑布模型的问题是阶段之间硬隔离：需求冻结、设计冻结、测试后置。&lt;/p&gt;
+&lt;p&gt;SDD 的顺序是「先想清楚再写」，但允许随时回头改规格。OpenSpec 把这一点写进了设计哲学：&lt;strong&gt;fluid not rigid（流动而非僵化）&lt;/strong&gt;、&lt;strong&gt;iterative not waterfall（迭代而非瀑布）&lt;/strong&gt;。&lt;/p&gt;
+&lt;p&gt;规格是当前最好的理解，不是不可更改的合同。变了就改，改完继续实现。&lt;/p&gt;
+&lt;h1&gt;二、OpenSpec 是什么&lt;/h1&gt;
+&lt;p&gt;OpenSpec 是一个面向 AI 辅助编程的规格框架。它不训练模型、不提供 IDE，也不要求你把代码托管到某个平台；它只做一件事：&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;在项目里维护一层轻量的 Markdown 规格，让人类和 AI 在写代码之前先对齐意图。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;几个关键特征：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;特征&lt;/th&gt;
+&lt;th&gt;说明&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;轻量&lt;/td&gt;
+&lt;td&gt;核心产物就是几个 Markdown 文件，没有特殊语法&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;面向存量项目&lt;/td&gt;
+&lt;td&gt;不要求先补齐整个系统的规格，只描述「这次要改什么」&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;工具无关&lt;/td&gt;
+&lt;td&gt;支持 Claude Code、Cursor、Copilot、Codex、Windsurf、Gemini CLI 等 30 多个助手&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;无需 API Key&lt;/td&gt;
+&lt;td&gt;复用你已经在用的 AI 助手，不额外调用模型&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;规格与变更分离&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;specs/&lt;/code&gt; 记录现状，&lt;code&gt;changes/&lt;/code&gt; 记录提案，归档时合并&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Delta 驱动&lt;/td&gt;
+&lt;td&gt;变更只写「新增/修改/删除」的部分，不重复整份规格&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;它的四条设计哲学值得单独展开：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;Fluid not rigid&lt;/strong&gt;：没有强制阶段门禁，设计文档可以跳过，规格可以边做边改。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Iterative not waterfall&lt;/strong&gt;：先写一版能用的，再在实现中修正，而不是一次写完美。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Easy not complex&lt;/strong&gt;：不引入新语法、新数据库、新服务，Markdown + CLI 就够了。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Brownfield first&lt;/strong&gt;：为「已经有一大坨代码」的真实项目设计，而不是只为从零开始的项目。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;:::tip
+OpenSpec 自己就是用 OpenSpec 开发的。仓库里的 &lt;code&gt;openspec/specs/&lt;/code&gt; 和 &lt;code&gt;openspec/changes/archive/&lt;/code&gt; 就是活样例，想学格式直接去看源码仓库即可。
+:::&lt;/p&gt;
+&lt;h1&gt;三、心智模型：specs 是现在，changes 是未来&lt;/h1&gt;
+&lt;p&gt;理解 OpenSpec，只需要抓住两个目录。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec/
+├── specs/                  # 当前系统的事实来源（source of truth）
+│   └── &amp;lt;domain&amp;gt;/
+│       └── spec.md
+└── changes/                # 尚未合并的变更提案
+    ├── &amp;lt;change-name&amp;gt;/
+    │   ├── proposal.md
+    │   ├── design.md
+    │   ├── tasks.md
+    │   ├── .openspec.yaml
+    │   └── specs/
+    │       └── &amp;lt;domain&amp;gt;/
+    │           └── spec.md   # delta spec
+    └── archive/
+        └── YYYY-MM-DD-&amp;lt;change-name&amp;gt;/
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;3.1 &lt;code&gt;specs/&lt;/code&gt;：系统现在是什么样&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;specs/&lt;/code&gt; 按领域（domain / capability）组织，每个领域一个 &lt;code&gt;spec.md&lt;/code&gt;。领域可以是一个功能模块、一个组件，或者一个限界上下文，例如：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec/specs/
+├── auth/spec.md
+├── billing/spec.md
+├── notifications/spec.md
+└── identity/user-profile/spec.md
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;这里的规格描述&lt;strong&gt;已经实现并已归档的行为&lt;/strong&gt;。它是团队对系统当前行为的共同理解，也是下一次变更的基线。&lt;/p&gt;
+&lt;h2&gt;3.2 &lt;code&gt;changes/&lt;/code&gt;：这次想改成什么样&lt;/h2&gt;
+&lt;p&gt;每个变更是一个独立文件夹，包含四类工件：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;文件&lt;/th&gt;
+&lt;th&gt;回答的问题&lt;/th&gt;
+&lt;th&gt;内容&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;proposal.md&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;为什么改、改什么&lt;/td&gt;
+&lt;td&gt;动机、范围、影响面&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;specs/&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;怎样算完成&lt;/td&gt;
+&lt;td&gt;相对当前规格的 delta&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;design.md&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;技术上怎么做&lt;/td&gt;
+&lt;td&gt;架构决策、权衡、风险&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;tasks.md&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;分几步做&lt;/td&gt;
+&lt;td&gt;可勾选的实现清单&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;四者的关系可以画成一条链：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+    P[&quot;proposal.md&amp;lt;br/&amp;gt;为什么 + 范围&quot;] --&amp;gt; S[&quot;specs/&amp;lt;br/&amp;gt;做什么 + 验收标准&quot;]
+    S --&amp;gt; D[&quot;design.md&amp;lt;br/&amp;gt;怎么做&quot;]
+    D --&amp;gt; T[&quot;tasks.md&amp;lt;br/&amp;gt;分几步&quot;]
+    T --&amp;gt; I[&quot;实现&quot;]
+    I --&amp;gt; A[&quot;archive&amp;lt;br/&amp;gt;合并回 specs/&quot;]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;变更文件夹的好处是&lt;strong&gt;上下文自包含&lt;/strong&gt;：提案、规格、设计、任务都在一起，评审时不用在多个系统之间跳来跳去；归档后又是一份完整的历史记录。&lt;/p&gt;
+&lt;h2&gt;3.3 为什么变更要单独放&lt;/h2&gt;
+&lt;p&gt;你可能会问：为什么不直接改 &lt;code&gt;specs/&lt;/code&gt;，非要搞一个 &lt;code&gt;changes/&lt;/code&gt;？&lt;/p&gt;
+&lt;p&gt;因为「提议中的行为」和「已实现的行为」是两回事。混在一起会导致：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;读规格的人分不清哪些已经做了、哪些只是计划；&lt;/li&gt;
+&lt;li&gt;多个并行变更互相覆盖；&lt;/li&gt;
+&lt;li&gt;评审时看不到「这次到底改了什么」；&lt;/li&gt;
+&lt;li&gt;回滚时不知道该删哪一段。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;OpenSpec 用目录把这两个状态隔开，归档时再做一次显式合并。这个模型和 Git 的分支合并很像：&lt;code&gt;specs/&lt;/code&gt; 是主干，&lt;code&gt;changes/&lt;/code&gt; 是待合并的分支。&lt;/p&gt;
+&lt;h1&gt;四、安装与初始化&lt;/h1&gt;
+&lt;h2&gt;4.1 环境要求&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;macOS、Linux 或 Windows；&lt;/li&gt;
+&lt;li&gt;使用 npm / pnpm / yarn / bun 安装时，需要 &lt;strong&gt;Node.js 22.20.0+&lt;/strong&gt;；&lt;/li&gt;
+&lt;li&gt;一个受支持的 AI 编程助手。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Homebrew、Nix 和独立安装包自带运行时，不依赖系统 Node。&lt;/p&gt;
+&lt;h2&gt;4.2 安装&lt;/h2&gt;
+&lt;p&gt;macOS / Linux 独立安装：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;curl -fsSL https://openspec.dev/cli/install.sh | sh
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Windows PowerShell：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;irm https://openspec.dev/cli/install.ps1 | iex
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;npm：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;npm install -g @fission-ai/openspec@latest
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Homebrew：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;brew install openspec
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Nix：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;nix profile add github:Fission-AI/OpenSpec
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;安装后验证：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec --version
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;4.3 初始化项目&lt;/h2&gt;
+&lt;p&gt;进入项目根目录：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;cd your-project
+openspec init
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;初始化会创建 &lt;code&gt;openspec/&lt;/code&gt; 目录，并根据你选择的 AI 工具生成对应的 Skills 或命令文件。常用参数：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;参数&lt;/th&gt;
+&lt;th&gt;作用&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--tools &amp;lt;ids|all|none&amp;gt;&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;指定要集成的 AI 工具，例如 &lt;code&gt;claude,cursor&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--profile core|custom&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;选择核心技能集或自定义技能集&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--scope global|project&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;Skills 安装到全局还是项目内&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--language &amp;lt;language&amp;gt;&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;指定生成内容的语言&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--force&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;强制重新初始化&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;--no-animation&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;关闭终端动画&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;例子：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;# 只为 Claude Code 和 Cursor 生成技能
+openspec init --tools claude,cursor
+
+# 只初始化规格目录，不安装任何工具技能
+openspec init --tools none
+
+# 项目级安装，适合提交到仓库、团队共享
+openspec init --scope project --tools claude
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;:::note
+项目级安装会把 Skills 一起提交到 Git，团队成员拉下代码就能用，版本也更容易对齐。全局安装更省事，但每个人的技能版本可能不一致。团队协作建议用 &lt;code&gt;--scope project&lt;/code&gt;。
+:::&lt;/p&gt;
+&lt;p&gt;初始化后，OpenSpec 还会生成 &lt;code&gt;openspec-*&lt;/code&gt; 技能，并在 &lt;code&gt;.agents/skills/&lt;/code&gt; 下写入 &lt;code&gt;.openspec-target&lt;/code&gt; 标记，再在各工具的 skills 目录下建立链接。它&lt;strong&gt;不会&lt;/strong&gt;自动创建 &lt;code&gt;openspec/&lt;/code&gt; 之外的业务代码，也不会改你的构建配置。&lt;/p&gt;
+&lt;h2&gt;4.4 关于遥测&lt;/h2&gt;
+&lt;p&gt;OpenSpec 默认收集匿名使用数据，只包含命令名和版本号，不包含参数、路径、文件内容或个人信息；CI 环境会自动关闭。&lt;/p&gt;
+&lt;p&gt;关闭方式任选其一：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec config set telemetry.enabled false
+export OPENSPEC_TELEMETRY=0
+export DO_NOT_TRACK=1
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h1&gt;五、工作流：从模糊想法到归档&lt;/h1&gt;
+&lt;h2&gt;5.1 一个路由器，六个核心技能&lt;/h2&gt;
+&lt;p&gt;OpenSpec 2.x 把能力组织成 &lt;strong&gt;Skills&lt;/strong&gt;。Skills 不是 shell 命令，而是给 AI 助手读的指令包；你在聊天框里调用它们，AI 按指令去读写项目文件。&lt;/p&gt;
+&lt;p&gt;技能分三层：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;层级&lt;/th&gt;
+&lt;th&gt;技能&lt;/th&gt;
+&lt;th&gt;作用&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;路由&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;判断当前状态，把请求路由到合适的技能&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;核心&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-explore&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;探索想法，读代码、比较方案，不写代码&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;核心&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-propose&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;一次性生成 proposal + specs + design + tasks&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;核心&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-apply-change&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;按 &lt;code&gt;tasks.md&lt;/code&gt; 实现并勾选任务&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;核心&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-update-change&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;修改已有提案并做一致性检查&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;核心&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-sync-specs&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;把 delta 合并进主规格，但不归档&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;核心&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-archive-change&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;归档变更并同步规格&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;可选&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-new-change&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;只创建空提案骨架&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;可选&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-continue-change&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;每次只生成下一个规划工件&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;可选&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-ff-change&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;快速通道，一次生成全部工件&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;可选&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-verify-change&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;只检查实现与提案是否一致，不改文件&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;可选&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-bulk-archive-change&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;批量归档&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;可选&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;openspec-onboard&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;引导式端到端演练&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;核心技能默认安装；可选技能通过 Profile 打开：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec config profile
+openspec update
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;5.2 调用语法因工具而异&lt;/h2&gt;
+&lt;p&gt;同一个技能，不同助手的写法不同：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;工具&lt;/th&gt;
+&lt;th&gt;路由技能&lt;/th&gt;
+&lt;th&gt;具体技能示例&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;Claude Code / Cursor / Gemini CLI / Copilot&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/openspec&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/openspec-propose&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Codex&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;$openspec&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;$openspec-propose&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Kimi Code&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/skill:openspec&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/skill:openspec-propose&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;大多数工具也支持自然语言，例如「帮我把 add-rate-limiting 实现完然后归档」。路由器会自己判断该调用哪个技能。&lt;/p&gt;
+&lt;p&gt;:::note
+网上不少教程还在使用 OpenSpec 1.x 的 &lt;code&gt;/opsx:propose&lt;/code&gt;、&lt;code&gt;/opsx:apply&lt;/code&gt; 等命令。2.0 之后工作流已经改为 &lt;code&gt;openspec-*&lt;/code&gt; 技能，看到旧写法时注意区分版本。
+:::&lt;/p&gt;
+&lt;h2&gt;5.3 标准流程&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+    E[&quot;explore&amp;lt;br/&amp;gt;想清楚&quot;] --&amp;gt; P[&quot;propose&amp;lt;br/&amp;gt;写提案&quot;]
+    P --&amp;gt; R[&quot;review&amp;lt;br/&amp;gt;人审阅&quot;]
+    R --&amp;gt; A[&quot;apply&amp;lt;br/&amp;gt;实现&quot;]
+    A --&amp;gt; V[&quot;verify&amp;lt;br/&amp;gt;可选验证&quot;]
+    V --&amp;gt; S[&quot;sync-specs&amp;lt;br/&amp;gt;可选提前同步&quot;]
+    S --&amp;gt; AR[&quot;archive&amp;lt;br/&amp;gt;归档&quot;]
+    A --&amp;gt; AR
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;第一步：Explore（可选）&lt;/h3&gt;
+&lt;p&gt;当想法还很模糊时，先让 AI 做研究：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;帮我研究一下这个应用里的限流应该怎么做。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;openspec-explore&lt;/code&gt; 会读代码、比较方案、指出约束，但&lt;strong&gt;不写代码，也不创建正式工件&lt;/strong&gt;。你可以把它理解成一个不会乱改仓库的技术顾问。&lt;/p&gt;
+&lt;p&gt;想清楚后，把结论交给下一步：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;把刚才讨论的内容整理成一个变更提案。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;第二步：Propose&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;提议一个变更：给登录接口加限流。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;AI 会创建一个变更文件夹：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec/changes/add-rate-limiting/
+├── proposal.md
+├── specs/
+│   └── auth/
+│       └── spec.md
+├── design.md
+└── tasks.md
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;openspec-propose&lt;/code&gt; 一次生成全部规划工件，但&lt;strong&gt;不写业务代码&lt;/strong&gt;。&lt;/p&gt;
+&lt;h3&gt;第三步：Review&lt;/h3&gt;
+&lt;p&gt;这是整个流程里最重要、也最容易被跳过的一步。人需要按顺序读：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;code&gt;proposal.md&lt;/code&gt;：问题定义对不对？范围有没有漏？&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;specs/&lt;/code&gt;：验收标准是否可测试？有没有把实现细节写进去？&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;tasks.md&lt;/code&gt;：任务是否覆盖了规格？有没有夹带无关工作？&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;可以直接改 Markdown，也可以让 AI 改：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;把限流阈值改成每个用户每分钟 60 次，并补一个「超过阈值返回 429」的场景。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;修改已有提案用 &lt;code&gt;openspec-update-change&lt;/code&gt;，它会顺带检查各工件之间是否还一致。&lt;/p&gt;
+&lt;h3&gt;第四步：Apply&lt;/h3&gt;
+&lt;p&gt;建议&lt;strong&gt;新开一个对话&lt;/strong&gt;再实现，避免探索阶段的上下文干扰：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;实现 add-rate-limiting 这个变更。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;openspec-apply-change&lt;/code&gt; 会读取变更文件夹，按 &lt;code&gt;tasks.md&lt;/code&gt; 逐项实现，并把完成的条目勾上。进度只存在复选框里，没有隐藏状态；中断后重新调用，会从第一个未勾选的任务继续。&lt;/p&gt;
+&lt;h3&gt;第五步：Archive&lt;/h3&gt;
+&lt;p&gt;任务全部完成后：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;归档 add-rate-limiting 这个变更。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;归档做三件事：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;把 delta 里的 ADDED / MODIFIED / REMOVED 合并进 &lt;code&gt;openspec/specs/&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;把整个变更文件夹移动到 &lt;code&gt;changes/archive/2026-12-10-add-rate-limiting/&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;保留 proposal、design、tasks 和 delta，作为历史记录。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;&lt;strong&gt;不会删除任何东西。&lt;/strong&gt; 归档后 &lt;code&gt;changes/&lt;/code&gt; 清空，等待下一个变更；&lt;code&gt;specs/&lt;/code&gt; 成为新的现状；&lt;code&gt;archive/&lt;/code&gt; 记录演进过程。&lt;/p&gt;
+&lt;h2&gt;5.4 可以提前同步规格&lt;/h2&gt;
+&lt;p&gt;有时变更还没做完，但你想先让主规格反映新行为。这时用 &lt;code&gt;openspec-sync-specs&lt;/code&gt;：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;把 add-rate-limiting 的规格同步到主规格，但先别归档。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;同步是幂等的，重复执行不会产生重复需求。它适合「规格先评审通过，代码还在写」的场景。&lt;/p&gt;
+&lt;h1&gt;六、实战：给登录接口加限流&lt;/h1&gt;
+&lt;p&gt;下面用一个完整例子串起所有工件。假设我们要给登录接口加限流。&lt;/p&gt;
+&lt;h2&gt;6.1 提案：proposal.md&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;## Why
+
+登录接口目前没有频率限制，攻击者可以用撞库脚本无限尝试密码。
+过去一周生产环境出现了多次异常登录峰值，安全团队要求在下个版本前加上基础防护。
+
+## What Changes
+
+- 按「用户标识 + 来源 IP」维度限制登录尝试频率
+- 超过阈值时返回 HTTP 429，并附带 `Retry-After`
+- 限流状态存放在现有 Redis 中，不引入新组件
+- 管理后台可以查看被限流的账号列表
+
+## Capabilities
+
+### New Capabilities
+- `auth/rate-limiting`：登录接口的频率限制与告警
+
+### Modified Capabilities
+- `auth/login`：登录失败响应增加限流分支
+
+## Impact
+
+- **API**：`POST /api/login` 新增 429 响应
+- **依赖**：复用现有 Redis 集群
+- **配置**：新增 `LOGIN_RATE_LIMIT_PER_MINUTE` 环境变量
+- **监控**：新增限流触发次数指标
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;proposal.md&lt;/code&gt; 回答「为什么」和「范围」，不展开技术细节。注意它明确写了&lt;strong&gt;不引入新组件&lt;/strong&gt;，这类边界比功能列表更有价值。&lt;/p&gt;
+&lt;h2&gt;6.2 增量规格：delta spec&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;## ADDED Requirements
+
+### Requirement: Login Rate Limiting
+
+The system SHALL limit login attempts to 60 per user per minute and 20 per source IP per minute.
+
+#### Scenario: User under the limit
+
+- **GIVEN** a user who has made 59 login attempts in the current minute
+- **WHEN** the user submits one more login request
+- **THEN** the request is processed normally
+
+#### Scenario: User exceeds the limit
+
+- **GIVEN** a user who has made 60 login attempts in the current minute
+- **WHEN** the user submits another login request
+- **THEN** the system returns HTTP 429
+- **AND** the response includes a `Retry-After` header
+
+#### Scenario: Limit resets after the window
+
+- **GIVEN** a user who has been rate limited
+- **WHEN** the one-minute window expires
+- **THEN** the user can attempt login again
+
+## MODIFIED Requirements
+
+### Requirement: Login Failure Response
+
+The system SHALL return a generic error message for invalid credentials and a distinct rate-limit response when the limit is exceeded.
+
+#### Scenario: Invalid credentials
+
+- **GIVEN** a registered user
+- **WHEN** the user submits a wrong password
+- **THEN** the system returns HTTP 401 with a generic message
+
+#### Scenario: Rate-limited login
+
+- **GIVEN** a user who has exceeded the login limit
+- **WHEN** the user submits valid credentials
+- **THEN** the system returns HTTP 429 instead of authenticating
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;这里有两个关键点：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;## ADDED Requirements&lt;/code&gt;&lt;/strong&gt; 表示新增能力；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;## MODIFIED Requirements&lt;/code&gt;&lt;/strong&gt; 表示替换已有需求，必须写&lt;strong&gt;完整的新版本&lt;/strong&gt;，不能只写改动的那一句。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;为什么 MODIFIED 要写全？因为归档时是整段替换。只写半段，剩下的内容会在合并后丢失。这是 OpenSpec 最常见、也最隐蔽的坑。&lt;/p&gt;
+&lt;h2&gt;6.3 设计：design.md&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;## Context
+
+登录接口由 `AuthController` 处理，现有 Redis 客户端已经封装在 `infra/redis.ts`。
+团队不希望为限流引入新的中间件。
+
+## Goals / Non-Goals
+
+**Goals:**
+- 在应用层实现固定窗口限流
+- 复用现有 Redis，保证多实例部署下限流一致
+- 限流键包含用户标识和 IP，避免单一维度被绕过
+
+**Non-Goals:**
+- 不做分布式滑动窗口
+- 不做验证码挑战
+- 不提供按租户自定义阈值
+
+## Decisions
+
+### 1. 使用固定窗口而不是令牌桶
+
+**Decision**: 以一分钟为窗口，使用 Redis `INCR` + `EXPIRE` 计数。
+
+**Rationale**: 实现简单，足够应对撞库；令牌桶需要额外维护令牌状态。
+
+**Alternatives considered:**
+- Redis Cell 模块（rejected：生产集群未安装）
+- 滑动窗口日志（rejected：内存和复杂度更高）
+
+### 2. 限流键采用双维度
+
+**Decision**: 同时检查 `login:user:&amp;lt;id&amp;gt;` 和 `login:ip:&amp;lt;ip&amp;gt;`，任一超限即拒绝。
+
+**Rationale**: 只按 IP 会被代理池绕过，只按用户会被撞库分散攻击。
+
+## Risks / Trade-offs
+
+- **[Risk] 固定窗口在边界处可能放过双倍请求**
+  → 接受，安全要求是「提高成本」而不是「绝对精确」。
+- **[Risk] Redis 故障导致登录不可用**
+  → 降级为放行，并打点告警；可用性优先。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;design.md&lt;/code&gt; 是可选的。小改动可以没有设计文档，但涉及架构选择、风险权衡时，写下来能显著减少后续返工。&lt;/p&gt;
+&lt;h2&gt;6.4 任务：tasks.md&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;## Tasks
+
+### 1. 基础设施
+
+- [ ] 1.1 在 `infra/redis.ts` 中增加 `incrementWithTtl` 辅助函数
+- [ ] 1.2 增加 `LOGIN_RATE_LIMIT_PER_MINUTE` 配置项及默认值
+
+### 2. 限流逻辑
+
+- [ ] 2.1 新建 `auth/rate-limit.ts`，实现双维度固定窗口检查
+- [ ] 2.2 在 `AuthController.login` 中接入限流检查
+- [ ] 2.3 超限时返回 429 并设置 `Retry-After`
+
+### 3. 可观测性
+
+- [ ] 3.1 增加 `login_rate_limited_total` 指标
+- [ ] 3.2 在管理后台接口中返回被限流账号列表
+
+### 4. 验证
+
+- [ ] 4.1 补充单元测试：阈值内、阈值外、窗口重置
+- [ ] 4.2 补充集成测试：双维度同时超限
+- [ ] 4.3 手动验证 Redis 故障时的降级行为
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;任务应该满足三个条件：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;可独立完成&lt;/strong&gt;：每个任务是一个明确的动作；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;可验证&lt;/strong&gt;：做完后知道怎么确认；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;不夹带&lt;/strong&gt;：不把无关重构塞进同一个变更。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;6.5 验证与实现&lt;/h2&gt;
+&lt;p&gt;写完后先做结构校验：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec validate add-rate-limiting --strict
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;--strict&lt;/code&gt; 会检查：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;每条需求是否至少有一个场景；&lt;/li&gt;
+&lt;li&gt;新能力的 delta 是否有 &lt;code&gt;## Purpose&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;需求描述是否过长；&lt;/li&gt;
+&lt;li&gt;delta 头部是否合法。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;然后让 AI 实现：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;实现 add-rate-limiting 这个变更。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;实现过程中如果发现规格不对，&lt;strong&gt;先改规格，再改代码&lt;/strong&gt;。不要反过来让代码成为事实，否则规格很快就失去意义。&lt;/p&gt;
+&lt;h2&gt;6.6 归档后的主规格&lt;/h2&gt;
+&lt;p&gt;归档后，&lt;code&gt;openspec/specs/auth/spec.md&lt;/code&gt; 会变成类似这样：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;# Auth Specification
+
+## Purpose
+
+Authentication, session management, and login protection.
+
+## Requirements
+
+### Requirement: Login
+
+The system SHALL authenticate users with email and password.
+
+#### Scenario: Valid credentials
+
+- **GIVEN** a registered user
+- **WHEN** the user submits valid credentials
+- **THEN** the system returns a session token
+
+### Requirement: Login Rate Limiting
+
+The system SHALL limit login attempts to 60 per user per minute and 20 per source IP per minute.
+
+#### Scenario: User exceeds the limit
+
+- **GIVEN** a user who has made 60 login attempts in the current minute
+- **WHEN** the user submits another login request
+- **THEN** the system returns HTTP 429
+- **AND** the response includes a `Retry-After` header
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;注意：主规格里不再有 &lt;code&gt;ADDED&lt;/code&gt; / &lt;code&gt;MODIFIED&lt;/code&gt; 这样的 delta 头部，只有最终的需求和场景。delta 只存在于变更文件夹中。&lt;/p&gt;
+&lt;h1&gt;七、规格写法：Requirement 与 Scenario&lt;/h1&gt;
+&lt;p&gt;OpenSpec 的规格语法非常克制，只有三层：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;# &amp;lt;Domain&amp;gt; Specification
+
+## Purpose
+
+一句话说明这个领域为什么存在。
+
+## Requirements
+
+### Requirement: &amp;lt;名称&amp;gt;
+
+The system SHALL/MUST/SHOULD &amp;lt;可观测行为&amp;gt;.
+
+#### Scenario: &amp;lt;名称&amp;gt;
+
+- **GIVEN** &amp;lt;前置条件&amp;gt;
+- **WHEN** &amp;lt;动作&amp;gt;
+- **THEN** &amp;lt;预期结果&amp;gt;
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;7.1 Requirement 的写法&lt;/h2&gt;
+&lt;p&gt;一条需求只描述&lt;strong&gt;一个行为&lt;/strong&gt;，并且要满足：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;可观测&lt;/strong&gt;：外部观察者能判断是否满足；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;可测试&lt;/strong&gt;：能写出通过/失败的用例；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;不含实现&lt;/strong&gt;：不写类名、库名、函数名、表结构；&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;强度明确&lt;/strong&gt;：用 RFC 2119 关键词表达约束强度。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;关键词&lt;/th&gt;
+&lt;th&gt;含义&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;MUST&lt;/code&gt; / &lt;code&gt;SHALL&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;硬性要求，必须满足&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;SHOULD&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;强烈建议，允许有理由的例外&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;MAY&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;真正可选&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;对比两组写法：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;# 好：可观测
+The system SHALL show an error banner when the upload exceeds 10 MB.
+
+# 差：不可观测
+The system SHALL handle large uploads gracefully.
+&lt;/code&gt;&lt;/pre&gt;
+&lt;pre&gt;&lt;code&gt;# 好：行为契约
+The system SHALL expire a session after 30 minutes of inactivity.
+
+# 差：实现细节
+The system SHALL use Redis with a 1800-second TTL to expire sessions.
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;7.2 Scenario 的写法&lt;/h2&gt;
+&lt;p&gt;场景是需求的&lt;strong&gt;具体实例&lt;/strong&gt;，不是需求的复述。一个好的场景通常包含：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;一个明确的前置状态；&lt;/li&gt;
+&lt;li&gt;一个具体的动作；&lt;/li&gt;
+&lt;li&gt;一个可断言的结果；&lt;/li&gt;
+&lt;li&gt;有意义的边界或异常分支。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;#### Scenario: Expired token is rejected
+
+- **GIVEN** a user whose session token expired 1 minute ago
+- **WHEN** the user requests a protected resource
+- **THEN** the system returns HTTP 401
+- **AND** the response tells the client to re-authenticate
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;一些容易犯的错误：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;场景只写 happy path，不写错误分支；&lt;/li&gt;
+&lt;li&gt;场景标题叫「Test 2」，看不出意图；&lt;/li&gt;
+&lt;li&gt;场景只是把 Requirement 换一种说法，没有增加信息；&lt;/li&gt;
+&lt;li&gt;用 3 个 &lt;code&gt;#&lt;/code&gt; 写场景，导致解析失败。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;最后一条尤其隐蔽：OpenSpec 要求场景标题必须是 &lt;strong&gt;4 个 &lt;code&gt;#&lt;/code&gt;&lt;/strong&gt;（&lt;code&gt;#### Scenario:&lt;/code&gt;）。写成 3 个不会被识别，而且不一定会报错。&lt;/p&gt;
+&lt;h2&gt;7.3 Delta 的四种操作&lt;/h2&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;头部&lt;/th&gt;
+&lt;th&gt;含义&lt;/th&gt;
+&lt;th&gt;归档行为&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;## ADDED Requirements&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;新增行为&lt;/td&gt;
+&lt;td&gt;追加到主规格&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;## MODIFIED Requirements&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;修改已有行为&lt;/td&gt;
+&lt;td&gt;整段替换主规格中的同名需求&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;## REMOVED Requirements&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;删除行为&lt;/td&gt;
+&lt;td&gt;从主规格中删除&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;## RENAMED Requirements&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;重命名需求&lt;/td&gt;
+&lt;td&gt;把 FROM 改成 TO&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;几个实践要点：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;ADDED 用于真正的新行为&lt;/strong&gt;。如果主规格里已经有同名需求，ADDED 会造成「两个同名需求」的冲突；某些工具会把它当作隐式 MODIFIED，但不要依赖这种宽容。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;MODIFIED 必须写完整需求块&lt;/strong&gt;，包括所有场景。归档是整段替换，漏写的场景会消失。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;REMOVED 最好写原因和迁移方式&lt;/strong&gt;，方便后来人理解为什么删。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;RENAMED 用 FROM/TO 格式&lt;/strong&gt;，不要用 MODIFIED 模拟重命名。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;每个变更只做一件事&lt;/strong&gt;。如果 proposal 读起来像一串不相关的功能，说明该拆。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2&gt;7.4 渐进式严谨&lt;/h2&gt;
+&lt;p&gt;OpenSpec 不要求每个变更都写全套工件。它建议按风险选择强度：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;场景&lt;/th&gt;
+&lt;th&gt;建议&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;小 bug 修复、文案调整&lt;/td&gt;
+&lt;td&gt;Lite：几条行为需求 + 验收检查，甚至只写 tasks&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;普通功能&lt;/td&gt;
+&lt;td&gt;标准：proposal + delta spec + tasks&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;跨团队 / 跨仓库、API 契约、迁移、安全隐私&lt;/td&gt;
+&lt;td&gt;Full：再加 design、风险分析、完整场景&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;判断标准不是「流程要求」，而是「这个变更出错后，代价有多大」。&lt;/p&gt;
+&lt;h1&gt;八、CLI 与自动化&lt;/h1&gt;
+&lt;p&gt;Skills 负责人机交互，CLI 负责工程化。两者读写的是同一批文件。&lt;/p&gt;
+&lt;h2&gt;8.1 常用命令&lt;/h2&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;命令&lt;/th&gt;
+&lt;th&gt;作用&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec init&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;初始化项目&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec list&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;列出活跃变更；&lt;code&gt;--specs&lt;/code&gt; 列规格，&lt;code&gt;--archived&lt;/code&gt; 列归档&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec show &amp;lt;name&amp;gt;&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;查看变更或规格；&lt;code&gt;--json&lt;/code&gt; 供脚本消费&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec validate &amp;lt;name&amp;gt;&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;结构校验；&lt;code&gt;--strict&lt;/code&gt; 严格模式&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec archive &amp;lt;name&amp;gt;&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;归档并合并 delta&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec view&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;一屏仪表盘&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec status&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;查看工件完成度&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec doctor&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;检查项目与 Store 的关系健康度&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec update&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;刷新已安装的 Skills&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec config&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;查看/修改全局配置&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;openspec version --check&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;检查新版本&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2&gt;8.2 在 CI 里守住规格&lt;/h2&gt;
+&lt;p&gt;最常见的 CI 门禁是：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec validate --all --strict
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;如果规格结构不合法（缺少场景、delta 头错误、需求为空），CI 直接失败。这样可以把「规格写坏」挡在合并之前。&lt;/p&gt;
+&lt;p&gt;更细的检查可以只跑变更：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec validate --changes --strict
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;或者输出机器可读的报告：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec validate --all --report findings --json
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;--report findings&lt;/code&gt; 只返回问题列表，适合接入代码扫描或 PR 评论机器人。&lt;/p&gt;
+&lt;h2&gt;8.3 查看与调试&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;# 看某个变更的 delta
+openspec show add-rate-limiting --deltas-only
+
+# 看主规格的某个需求
+openspec show auth -r 1
+
+# 看变更和主规格的差异
+openspec show add-rate-limiting --diff
+
+# 输出 JSON，交给 jq 处理
+openspec show add-rate-limiting --json | jq &apos;.deltas&apos;
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;这些命令在写自动化脚本时很有用，比如统计「本周有多少变更修改了 auth 领域」。&lt;/p&gt;
+&lt;h2&gt;8.4 配置与 Profile&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;# 查看配置路径
+openspec config path
+
+# 查看当前 Profile
+openspec config get profile
+
+# 交互式选择技能（core 或自定义组合）
+openspec config profile
+openspec update
+
+# 也可以直接重置为 core
+openspec config profile core
+openspec update
+
+# 关闭遥测
+openspec config set telemetry.enabled false
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;配置默认位于：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;macOS / Linux：&lt;code&gt;~/.config/openspec/config.json&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;Windows：&lt;code&gt;%APPDATA%\openspec\config.json&lt;/code&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;8.5 Schema：自定义工件依赖&lt;/h2&gt;
+&lt;p&gt;OpenSpec 内置 &lt;code&gt;spec-driven&lt;/code&gt; schema，定义了工件之间的依赖：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;proposal（无依赖）
+  ├── specs（依赖 proposal）
+  └── design（依赖 proposal，可与 specs 并行）
+        └── tasks（依赖 specs 和 design）
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;这些依赖是「enabler」而不是「gate」：它告诉你下一步能创建什么，不强制你必须按顺序。设计可以跳过，specs 和 design 也可以互换顺序。&lt;/p&gt;
+&lt;p&gt;如果团队有自己的流程，可以 fork 或新建 schema：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec schema fork spec-driven research-first
+openspec schema init lightweight --artifacts proposal,tasks
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;自定义 schema 放在：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec/schemas/&amp;lt;schema-name&amp;gt;/schema.yaml
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;查找优先级是：项目 → 用户 → 包内置。&lt;/p&gt;
+&lt;h2&gt;8.6 Lifecycle Actions&lt;/h2&gt;
+&lt;p&gt;生命周期钩子允许在特定动作前后执行自定义逻辑：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec lifecycle actions
+openspec lifecycle actions --at change.apply.before
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;例如在 &lt;code&gt;change.apply.before&lt;/code&gt; 自动跑一次 lint，或者在 &lt;code&gt;change.archive.after&lt;/code&gt; 发一条 Slack 通知。它适合把 OpenSpec 接入现有工程流水线，而不是另起一套。&lt;/p&gt;
+&lt;h2&gt;8.7 多仓库：Stores 与 Worksets（Beta）&lt;/h2&gt;
+&lt;p&gt;真实项目经常横跨多个仓库：后端、前端、基础设施、共享库。OpenSpec 2.x 提供了两个 beta 能力。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Stores&lt;/strong&gt; 把规格放到一个独立仓库，用普通 Git 推送共享：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec store setup team-context --path ~/openspec/team-context
+openspec store register ~/stores/design-system
+openspec store list
+openspec store doctor team-context
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;典型场景：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;平台团队维护共享需求，业务团队引用；&lt;/li&gt;
+&lt;li&gt;跨仓库变更需要同时修改多个服务；&lt;/li&gt;
+&lt;li&gt;实现仓库还没准备好，但计划需要先记录。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;Worksets&lt;/strong&gt; 是本地保存的工作视图，把多个仓库组合成一个逻辑工作区：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;openspec workset create checkout \
+  --member ~/projects/checkout-api \
+  --member web=~/projects/checkout-web
+
+openspec workset open checkout
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Workset 只记录成员路径，不修改成员仓库。&lt;/p&gt;
+&lt;p&gt;:::warning
+Stores 和 Worksets 目前仍是 beta，接口和行为可能变化。生产环境使用前先在小范围验证，并锁定 OpenSpec 版本。
+:::&lt;/p&gt;
+&lt;h1&gt;九、团队协作与版本管理&lt;/h1&gt;
+&lt;h2&gt;9.1 把 &lt;code&gt;openspec/&lt;/code&gt; 提交进 Git&lt;/h2&gt;
+&lt;p&gt;推荐做法：&lt;code&gt;openspec/&lt;/code&gt; 和代码一起提交，变更文件夹也一起提交。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;feat(auth): add login rate limiting
+
+- proposal: openspec/changes/add-rate-limiting/proposal.md
+- specs: openspec/changes/add-rate-limiting/specs/auth/spec.md
+- tasks: openspec/changes/add-rate-limiting/tasks.md
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;这样 PR 里能同时看到「意图」和「实现」，评审者可以先读规格，再看代码。&lt;/p&gt;
+&lt;h2&gt;9.2 把变更当 PR 评审&lt;/h2&gt;
+&lt;p&gt;一个健康的评审顺序：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;读 &lt;code&gt;proposal.md&lt;/code&gt;：问题是否真实？范围是否合理？&lt;/li&gt;
+&lt;li&gt;读 delta spec：验收标准是否可测试？有没有漏掉异常分支？&lt;/li&gt;
+&lt;li&gt;读 &lt;code&gt;design.md&lt;/code&gt;：技术选择是否有明显风险？&lt;/li&gt;
+&lt;li&gt;读 &lt;code&gt;tasks.md&lt;/code&gt;：任务是否覆盖规格？有没有夹带？&lt;/li&gt;
+&lt;li&gt;最后读代码：实现是否逐条满足场景？&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;如果代码和规格不一致，&lt;strong&gt;以规格为准&lt;/strong&gt;，除非你决定修改规格。&lt;/p&gt;
+&lt;h2&gt;9.3 并行变更的冲突&lt;/h2&gt;
+&lt;p&gt;OpenSpec 不做锁。两个变更同时修改同一个领域时，后归档的会覆盖先归档的。&lt;/p&gt;
+&lt;p&gt;缓解方式：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;按领域拆分变更，减少交叉；&lt;/li&gt;
+&lt;li&gt;在 proposal 里写明「会影响哪些 capability」；&lt;/li&gt;
+&lt;li&gt;合并前跑一次 &lt;code&gt;openspec validate --all --strict&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;对高风险领域，安排顺序归档；&lt;/li&gt;
+&lt;li&gt;归档后用 &lt;code&gt;git diff&lt;/code&gt; 检查主规格变化是否符合预期。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;9.4 归档清理策略&lt;/h2&gt;
+&lt;p&gt;归档会保留整个变更文件夹。长期项目里，&lt;code&gt;archive/&lt;/code&gt; 会越来越大。三种策略：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;策略&lt;/th&gt;
+&lt;th&gt;做法&lt;/th&gt;
+&lt;th&gt;适合&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;全量保留&lt;/td&gt;
+&lt;td&gt;保留整个变更文件夹&lt;/td&gt;
+&lt;td&gt;审计要求高、变更不频繁&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;只删 delta specs&lt;/td&gt;
+&lt;td&gt;归档提交后删除 &lt;code&gt;archive/*/specs/&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;用 Git 保存规格历史&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;只留最近 N 个月&lt;/td&gt;
+&lt;td&gt;定期清理旧归档&lt;/td&gt;
+&lt;td&gt;仓库体积敏感&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;注意：删掉归档后，&lt;code&gt;openspec validate --archived&lt;/code&gt; 和搜索就不再包含这些历史。OpenSpec 不会自动清理，也没有保留策略配置，需要团队自己定规则。&lt;/p&gt;
+&lt;h1&gt;十、和 Spec Kit / Kiro / 无工具对比&lt;/h1&gt;
+&lt;h2&gt;10.1 一张表看懂差异&lt;/h2&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;维度&lt;/th&gt;
+&lt;th&gt;OpenSpec&lt;/th&gt;
+&lt;th&gt;GitHub Spec Kit&lt;/th&gt;
+&lt;th&gt;Kiro&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;定位&lt;/td&gt;
+&lt;td&gt;轻量规格变更层&lt;/td&gt;
+&lt;td&gt;官方 SDD 工具包&lt;/td&gt;
+&lt;td&gt;AWS 的 AI IDE&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;核心模型&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;specs/&lt;/code&gt; + &lt;code&gt;changes/&lt;/code&gt; delta&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;constitution&lt;/code&gt; + 每功能 &lt;code&gt;spec/plan/tasks&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;需求→设计→任务&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;语言/运行时&lt;/td&gt;
+&lt;td&gt;Node.js&lt;/td&gt;
+&lt;td&gt;Python 3.11+&lt;/td&gt;
+&lt;td&gt;IDE 内置&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;工具支持&lt;/td&gt;
+&lt;td&gt;30+ 助手&lt;/td&gt;
+&lt;td&gt;40+ 集成&lt;/td&gt;
+&lt;td&gt;仅 Kiro IDE&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;门槛&lt;/td&gt;
+&lt;td&gt;低，Markdown 为主&lt;/td&gt;
+&lt;td&gt;中，阶段和模板更多&lt;/td&gt;
+&lt;td&gt;低，但锁定 IDE&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;存量项目&lt;/td&gt;
+&lt;td&gt;强，变更只写 delta&lt;/td&gt;
+&lt;td&gt;支持，但更偏功能级&lt;/td&gt;
+&lt;td&gt;中等&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;多仓库&lt;/td&gt;
+&lt;td&gt;Stores / Worksets（beta）&lt;/td&gt;
+&lt;td&gt;有 monorepo 指南&lt;/td&gt;
+&lt;td&gt;有限&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;适合&lt;/td&gt;
+&lt;td&gt;想低成本引入 SDD 的团队&lt;/td&gt;
+&lt;td&gt;想要完整流程和治理的团队&lt;/td&gt;
+&lt;td&gt;全栈用 AWS 的团队&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2&gt;10.2 OpenSpec vs Spec Kit&lt;/h2&gt;
+&lt;p&gt;两者的根本差异在&lt;strong&gt;规格的组织方式&lt;/strong&gt;。&lt;/p&gt;
+&lt;p&gt;OpenSpec 把规格分成「现状」和「变更」：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;specs/auth/spec.md          # 现在是什么
+changes/add-2fa/specs/...   # 这次改什么（delta）
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Spec Kit 把规格按功能组织：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;specs/001-add-2fa/spec.md   # 这个功能的完整规格
+.specify/memory/constitution.md
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;因此：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;OpenSpec 更适合持续演进的存量系统&lt;/strong&gt;。每次变更只写增量，归档自动合并，主规格始终反映现状。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Spec Kit 更适合从零到一或大功能交付&lt;/strong&gt;。每个功能有完整的 spec/plan/tasks，流程和门禁更完整，但长期维护「规格 aging」需要额外约定。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;OpenSpec 更轻&lt;/strong&gt;，没有强制的阶段门禁，适合快速迭代。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Spec Kit 更重&lt;/strong&gt;，有 constitution、clarify、checklist、analyze、converge 等质量门，适合需要治理和审计的团队。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;一个常见的组合是：用 Spec Kit 做新系统或大模块的从零交付，用 OpenSpec 管存量系统的持续变更。但两者都引入会增加认知负担，团队应先选一个跑通。&lt;/p&gt;
+&lt;h2&gt;10.3 什么时候不需要工具&lt;/h2&gt;
+&lt;p&gt;如果你的项目满足以下条件，可能不需要 SDD 工具：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;只有一个人开发，且需求变化极快；&lt;/li&gt;
+&lt;li&gt;代码量很小，AI 一次就能看完；&lt;/li&gt;
+&lt;li&gt;没有外部契约、没有合规要求、没有多人协作；&lt;/li&gt;
+&lt;li&gt;你对返工的容忍度很高。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;但只要出现「多人协作」「存量系统」「对外 API」「三个月后还要维护」中的任意一个，规格层带来的收益就会迅速超过它的成本。&lt;/p&gt;
+&lt;h1&gt;十一、常见坑与最佳实践&lt;/h1&gt;
+&lt;h2&gt;11.1 常见坑&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;坑一：MODIFIED 只写改动部分。&lt;/strong&gt;
+归档是整段替换，漏写的场景会消失。MODIFIED 必须写完整需求块。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑二：ADDED 和 MODIFIED 用混。&lt;/strong&gt;
+新行为用 ADDED，改已有行为用 MODIFIED。用错会导致主规格出现重复需求，或者「替换了个寂寞」。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑三：场景只有 happy path。&lt;/strong&gt;
+只写正常流程，等于没写异常处理。至少覆盖一个边界和一个错误分支。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑四：把实现细节写进需求。&lt;/strong&gt;
+「用 Redis 的 INCR」是设计，不是需求。需求应该写「每分钟最多 60 次」，实现方式放 &lt;code&gt;design.md&lt;/code&gt;。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑五：变更太大。&lt;/strong&gt;
+一个变更如果包含三个不相关的功能，评审会失控，归档也会变成大杂烩。一个变更只做一件事。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑六：跳过 Review 直接 Apply。&lt;/strong&gt;
+AI 生成的规格看起来很合理，但可能漏掉关键约束。人必须在实现前读一遍。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑七：规格和代码不同步。&lt;/strong&gt;
+实现中发现规格不对，却直接改代码不改规格。几次之后，规格就变成了废纸。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑八：忘记 &lt;code&gt;openspec update&lt;/code&gt;。&lt;/strong&gt;
+升级 CLI 后，项目里的 Skills 还是旧版本，命令行为可能不一致。升级后记得在项目里跑一次。&lt;/p&gt;
+&lt;h2&gt;11.2 最佳实践&lt;/h2&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;先跑通一个小变更&lt;/strong&gt;。不要一上来就规范整个系统，选一个边界清晰的功能走完 explore → propose → apply → archive。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;规格保持短&lt;/strong&gt;。一条需求一个行为，一个场景一个断言。读不完的规格没人会读。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;把非目标写进 proposal&lt;/strong&gt;。「这次不做什么」和「这次做什么」同样重要。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;用 &lt;code&gt;validate --strict&lt;/code&gt; 做 CI 门禁&lt;/strong&gt;。结构问题交给工具，人只关注内容。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;归档前跑一次 &lt;code&gt;git diff&lt;/code&gt;&lt;/strong&gt;。确认主规格的变化符合预期。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;团队统一 Profile 和 Skills 版本&lt;/strong&gt;。项目级安装 + 锁定 CLI 版本。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;为高风险变更写 design&lt;/strong&gt;。小改动可以跳过，涉及架构、数据迁移、安全时不要省。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;定期清理归档&lt;/strong&gt;。按团队审计要求选择保留策略，避免仓库无限膨胀。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h1&gt;结语&lt;/h1&gt;
+&lt;p&gt;OpenSpec 的价值不在于「让 AI 写得更快」，而在于&lt;strong&gt;让 AI 写得更可预期&lt;/strong&gt;。&lt;/p&gt;
+&lt;p&gt;它用两个目录回答了两个最基本的问题：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;specs/&lt;/code&gt;：系统现在承诺什么？&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;changes/&lt;/code&gt;：这次想改什么，改完怎样算完成？&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;然后用 delta、场景、归档把这两个问题串成一条可审阅、可版本化、可验证的链路。&lt;/p&gt;
+&lt;p&gt;如果你已经在用 Claude Code、Cursor 或 Copilot，却总觉得「AI 写得不错，但我不敢让它碰核心代码」，不妨从一个最小的变更开始，走一遍 OpenSpec 的完整流程。你可能会发现，真正提升交付质量的不是更强的模型，而是&lt;strong&gt;在模型动手之前，先把话说清楚&lt;/strong&gt;。&lt;/p&gt;
+&lt;h1&gt;参考&lt;/h1&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;https://openspec.dev/docs&quot;&gt;OpenSpec 官方文档&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/Fission-AI/OpenSpec&quot;&gt;OpenSpec GitHub 仓库&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://openspec.dev/docs/cli&quot;&gt;OpenSpec CLI 参考&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://openspec.dev/docs/skills&quot;&gt;OpenSpec Skills&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://openspec.dev/docs/concepts&quot;&gt;OpenSpec 概念模型&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.blog/ai-and-ml/generative-ai/spec-driven-development-with-ai-get-started-with-a-new-open-source-toolkit/&quot;&gt;Spec-Driven Development 与 GitHub Spec Kit&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>智能体记忆的四层堆栈与 Dreaming：精读 Anthropic《The components of agent memory》</title><link>https://phantom9999.github.io/posts/ai/components-of-agent-memory/</link><guid isPermaLink="true">https://phantom9999.github.io/posts/ai/components-of-agent-memory/</guid><description>从记忆笔记、CL-Bench 学习闭环、Pokémon 显著性实验，到 Dreaming 修正错误、构建 wiki、压缩注入层，系统拆解 Anthropic 的智能体记忆分层设计</description><pubDate>Wed, 09 Dec 2026 23:36:55 GMT</pubDate><content:encoded>&lt;h1&gt;结论先行&lt;/h1&gt;
 &lt;ol&gt;
 &lt;li&gt;&lt;strong&gt;智能体记忆不是“把聊天记录存下来”，而是一套分层系统&lt;/strong&gt;：原始转录（transcripts）→ 记忆笔记（memory notes）→ 结构化表示（wiki 等）→ 注入上下文（injected context）。&lt;/li&gt;
 &lt;li&gt;&lt;strong&gt;记忆的本质是对未来需求的预测。&lt;/strong&gt; 写一条笔记，就是在赌它以后还有用；写错或过时，代价会被之后每一个会话继承。&lt;/li&gt;
